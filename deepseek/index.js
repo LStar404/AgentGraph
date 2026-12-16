@@ -105,9 +105,14 @@ export function apply(ctx) {
         try {
           check();
           const peer = req.socket.remoteAddress;
+          // DSH Desktop forwards dsh-app://app requests through its authenticated
+          // host bridge, omitting Origin and Sec-Fetch-Site. The HTML shell
+          // contains no project data. All data calls use a marked JSON POST.
+          const site = req.headers["sec-fetch-site"];
           if (
             !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(peer) ||
-            req.headers["sec-fetch-site"] !== "same-origin"
+            (site !== "same-origin" &&
+              (site !== undefined || req.headers.origin !== undefined))
           )
             return send({}, 403);
           const path = new URL(req.url, "http://localhost").pathname;
@@ -116,7 +121,8 @@ export function apply(ctx) {
           if (
             path !== prefix ||
             req.method !== "POST" ||
-            req.headers["content-type"] !== "application/json"
+            req.headers["content-type"] !== "application/json" ||
+            req.headers["x-agentgraph-client"] !== "dsh"
           )
             return send({}, 405);
           let raw = "";

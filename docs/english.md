@@ -19,7 +19,7 @@ Ask Codex once to “Create and pin the AgentGraph project dashboard.” Open th
 
 **Antigravity App 2.34+** — extract `AgentGraph-Antigravity.tar.gz`, then run `node install.mjs` inside the extracted agentgraph folder. Open AgentGraph from Plugins or the side pane. Progress cards are inline in chat. Restart the plugin MCP server after an update.
 
-**DeepSeek Harness** — install `AgentGraph-DeepSeek.tgz` via the desktop plugin manager or run `dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz` for the Web profile. Open the sidebar panel or click the progress indicator below an existing conversation's composer.
+**DeepSeek Harness** — open Plugins → Add plugin dropdown → Install third-party plugin. Paste the full local path to `AgentGraph-DeepSeek.tgz`, install and enable it. If 1.5.3 shows an empty object, uninstall the old plugin first and install 1.5.4. Toggle `dsh-agentgraph` in Installed Plugins. Conversations sharing a workspace share one graph. Blank drafts may have no progress indicator. For Web, run `dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz` for the Web profile. Open the sidebar panel or click the progress indicator below an existing conversation's composer.
 
 Ask the assistant to “Initialize AgentGraph from the project plan, reuse existing task IDs, and record checkpoints, blockers and verified results as work progresses.” You can edit tasks directly. An agent needs the tools loaded in its session to write updates. Repository changes are separate signals in the Codex overview and never constitute completion evidence on their own.
 

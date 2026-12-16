@@ -53,7 +53,7 @@ Codex 总览分别显示任务更新时间和仓库变化。代码有改动而�
 **DeepSeek Harness**　安装时选与日常使用相同的配置。桌面端的配置由桌面应用管理。
 
 ```text
-请下载 https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz 和同名 .sha256 文件，验证校验值。桌面版请通过「插件」里的本地安装入口选择组合包。若只使用 DSH Web，则运行 dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz 并重新加载 Web 配置。确认左栏和已有项目对话下的进度入口。不要修改其他配置或发起收费模型调用。
+请下载 https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz 和同名 .sha256 文件，验证校验值。桌面版进入「插件 → 添加插件旁的下拉菜单 → 安装第三方插件」，将下载的 .tgz 绝对路径填入「包名或地址」，安装后点「立即启用」。已有 1.5.3 时先移除旧插件，保留任务数据库。若只使用 DSH Web，则运行 dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz 并重新加载 Web 配置。确认左栏和已有项目对话下的进度入口。不要修改其他配置或发起收费模型调用。
 ```
 
 ### 手动安装
@@ -71,7 +71,14 @@ Windows 用户还可下载 [自带 Node 的 x64 包](https://github.com/makerY66
 
 **Antigravity** 解压专用包后，在含有 `plugin.json` 的目录执行 `node install.mjs`。也可从源码根目录执行 `node antigravity/install.mjs`。按需重启插件 MCP 服务或重新打开客户端。使用 [官方 MCP Apps](https://antigravity.google/docs/mcp-apps/)，无须 Powertools。卡片跟随消息滚动，持续监控请用侧面板。CLI 和 IDE 仅提供文本工具。[详细说明](antigravity/README.md)
 
-**DeepSeek Harness** 桌面版请在插件页选择本地包，若版本仅接受路径，可先解压并选择其中包含 `package.json` 的 `package` 文件夹。Web 用户在下载目录执行下面的[组合包安装命令](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)，保留下载文件以备重装。已有对话才有输入框下方的插槽。工具名为 `agentgraph`。
+**DeepSeek Harness 桌面版**（已在 Windows 0.3.0-rc.3 实测）
+
+1. 下载 [AgentGraph-DeepSeek.tgz](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz)，无需解压。打开左栏「插件」，点「添加插件」旁的下拉箭头，选择「安装第三方插件」。
+2. 把压缩包的完整本地路径粘贴到「包名或地址」，点「安装」，确认版本为 **1.5.4**，再点「立即启用」。如果旧版 1.5.3 点开只显示 `{}`，请在插件详情中先卸载旧插件，保留任务数据库，再装新版。
+3. 点左栏 **AgentGraph** 看总览。已有项目会话的输入框下方约每 3 秒检查一次进度，点击进入对应项目。空白新会话可能还没有进度栏。同一工作区的多个会话共用任务树。想分别追踪不同项目，请在 DSH 里为每个项目选择自己的工作区。
+4. 在「插件 → 已安装插件」里切换 **dsh-agentgraph**。停用后侧栏入口、进度栏和工具一起卸载，重新启用保留进度。
+
+**DeepSeek Harness Web** 在下载目录执行下面的[组合包安装命令](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)，保留下载文件以备重装。桌面版和 Web 版需要分别启用，工具名为 `agentgraph`。
 
 ```sh
 dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
@@ -82,7 +89,7 @@ dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 1. 在项目会话告诉助手「用 AgentGraph 根据现有计划建立任务树，复用已有任务编号，完成里程碑时记录测试证据和下一步」。无需把整段对话导入插件。也可在看板创建和编辑任务。
 2. **完成度取决于实际写入。** 助手调用工具或你手工修改后，总览与任务图约每 2 秒检查一次，重新获得焦点时立即检查。模型是否主动调用工具由宿主、技能和会话决定。安装前已打开的会话可能缺少新工具。工具缺失时可在新对话接续，或手动更新。证据字段由填写人负责。
 3. Codex 打开总览时，本地服务会检查已登记项目的 Git 提交、已跟踪文件变化和常见 `PROGRESS.md` 修改时间。工作区改动约每 12 秒检查一次，时间取至多 80 个改动文件。未跟踪文件不计入 Git 数量。仓库变化不会自动勾选交付。可在 Codex 的 Hooks 设置里自行审核可选会话提醒和活动记录。它们不保存提示词或会话原文。
-4. **收起面板只影响显示。** 在各宿主的插件管理页停用 AgentGraph 可停止该宿主的更新，重新启用时保留进度。Codex 请切换整个插件。卸载时移除对应插件，DSH Web 可运行 `dsh plugin --profile web remove dsh-agentgraph`。Windows 兼容包可双击「移除 AgentGraph.cmd」。
+4. **收起面板只影响显示。** 在各宿主的插件管理页停用 AgentGraph 可停止该宿主的更新，重新启用时保留进度。Antigravity 在「插件 → 已安装 → AgentGraph → ⋯ → 禁用」操作，恢复时在详情页点「启用」。Codex 请切换整个插件。卸载时移除对应插件，DSH Web 可运行 `dsh plugin --profile web remove dsh-agentgraph`。Windows 兼容包可双击「移除 AgentGraph.cmd」。
 
 ## 数据与隐私
 
@@ -108,6 +115,7 @@ node antigravity/install.mjs --package
 node deepseek/package.mjs
 node test/host-isolation.mjs
 node test/antigravity.mjs
+node test/deepseek.mjs
 node test/overview-browser.mjs
 ```
 

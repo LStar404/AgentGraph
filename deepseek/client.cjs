@@ -60,7 +60,11 @@ window.__ModuleLoader__.load({
             try {
               const res = await fetch("/api/agentgraph", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-AgentGraph-Client": "dsh",
+                },
+                signal: AbortSignal.timeout(8000),
                 body: JSON.stringify({ route: "dock", body: { path: cwd } }),
               });
               if (!res.ok) throw Error();

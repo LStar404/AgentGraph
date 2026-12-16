@@ -1,6 +1,6 @@
 {
   "name": "dsh-agentgraph",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "description": "AgentGraph · 对话下方的实时进度与项目任务图",
   "type": "module",
   "main": "./index.js",
