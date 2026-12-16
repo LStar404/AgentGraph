@@ -14,7 +14,7 @@ const files = [
   "docs/reference.md",
   "docs/images/coast.png",
   "docs/images/card.png",
-  "antigravity/使用说明.md",
+  "antigravity/README.md",
   ...[
     "plugin.json",
     "mcp.json",

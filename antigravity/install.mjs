@@ -55,7 +55,7 @@ copy(src, [
   "bridge.js",
   "skills/agentgraph/SKILL.md",
   "install.mjs",
-  "使用说明.md",
+  "README.md",
 ]);
 copy(core, [
   "graph.mjs",

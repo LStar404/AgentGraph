@@ -69,7 +69,7 @@ codex plugin add agentgraph@agentgraph-local
 
 Windows 用户还可下载 [自带 Node 的 x64 包](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Codex-Windows-x64.zip) 或 [Lite 包](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Codex-Lite.zip)，完整解压后双击 **一键接入 Codex.cmd**。两者都要求可执行 `codex` 命令。不要与 Git 插件源重复安装。兼容包会增加本地快捷方式与 PowerShell 终端入口 `~\agp`。发行包未签名，请核对校验文件。
 
-**Antigravity** 解压专用包后，在含有 `plugin.json` 的目录执行 `node install.mjs`。也可从源码根目录执行 `node antigravity/install.mjs`。按需重启插件 MCP 服务或重新打开客户端。使用 [官方 MCP Apps](https://antigravity.google/docs/mcp-apps/)，无须 Powertools。卡片跟随消息滚动，持续监控请用侧面板。CLI 和 IDE 仅提供文本工具。[详细说明](antigravity/使用说明.md)
+**Antigravity** 解压专用包后，在含有 `plugin.json` 的目录执行 `node install.mjs`。也可从源码根目录执行 `node antigravity/install.mjs`。按需重启插件 MCP 服务或重新打开客户端。使用 [官方 MCP Apps](https://antigravity.google/docs/mcp-apps/)，无须 Powertools。卡片跟随消息滚动，持续监控请用侧面板。CLI 和 IDE 仅提供文本工具。[详细说明](antigravity/README.md)
 
 **DeepSeek Harness** 桌面版请在插件页选择本地包，若版本仅接受路径，可先解压并选择其中包含 `package.json` 的 `package` 文件夹。Web 用户在下载目录执行下面的[组合包安装命令](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)，保留下载文件以备重装。已有对话才有输入框下方的插槽。工具名为 `agentgraph`。
 
