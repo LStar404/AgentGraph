@@ -70,6 +70,14 @@ try {
   await page.goto(url + "&id=" + main.id);
   const widget = page.getByRole("main", { name: "进度卡" });
   await widget.waitFor();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.equal(
+    await widget
+      .locator(".status.active svg")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName),
+    "agentgraph-spin",
+  );
   assert.match(await widget.innerText(), /交付完成 1 \/ 8 项/);
   assert.match(await widget.innerText(), /规划归档 1 项/);
   assert.equal(

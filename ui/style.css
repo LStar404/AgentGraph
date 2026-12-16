@@ -366,6 +366,19 @@ h1 {
 .status svg {
   stroke-width: 2.4;
 }
+@keyframes agentgraph-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .status.active > svg,
+  .overview-row.active::before,
+  .live-progress .running-icon {
+    transform-origin: center;
+    animation: agentgraph-spin 1s linear infinite;
+  }
+}
 .done.status svg {
   background: var(--color);
   color: var(--surface);

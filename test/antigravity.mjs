@@ -139,11 +139,13 @@ try {
   assert.equal(await panel.locator(".overview-row").count(), 2);
   const card = await view(1, first);
   await card.getByText("索引验收").waitFor();
+  await card.locator(".live-progress .running-icon").waitFor();
   await call("graph_update", {
     path,
     changes: [{ id: "r", version: 1, state: "done", evidence: "通过" }],
   });
   await card.getByText("1 / 1").waitFor();
+  assert.equal(await card.locator(".running-icon").count(), 0);
   await card.locator(".live-progress").click();
   await card.locator("nav").waitFor();
   await card.getByRole("link", { name: "收起进度图" }).click();

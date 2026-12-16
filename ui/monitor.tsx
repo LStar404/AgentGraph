@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Waypoints } from "lucide-react";
+import { ChevronRight, LoaderCircle, Waypoints } from "lucide-react";
 import { api, states } from "./model";
 import type { Summary } from "./overview";
 import "./monitor.css";
@@ -54,7 +54,11 @@ export function Monitor({ id, expand }: { id: string; expand: () => void }) {
       aria-label={"展开进度图 · " + data.name}
     >
       <span>
-        <Waypoints size={16} />
+        {online && data.status === "active" ? (
+          <LoaderCircle className="running-icon" size={16} />
+        ) : (
+          <Waypoints size={16} />
+        )}
         <strong>{data.name}</strong>
         <b>
           {data.done} / {data.total}

@@ -29,6 +29,24 @@ try {
   update(db, main.id, [{ id: "task", title: "打包发布", state: "active" }]);
   init(db, root, "一个长项目名称".repeat(6));
   await page.getByText(/打包发布/).waitFor();
+  const ring = page.locator(".overview-row.active");
+  const rotation = () =>
+    ring.evaluate((el) => getComputedStyle(el, "::before").transform);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const start = await rotation();
+  await page.waitForFunction((initial) => {
+    const style = getComputedStyle(
+      document.querySelector(".overview-row.active"),
+      "::before",
+    );
+    return (
+      style.transform !== initial &&
+      style.borderRightColor !== style.borderLeftColor
+    );
+  }, start);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await rotation(), "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   for (const width of [320, 430, 900]) {
     await page.setViewportSize({ width, height: 710 });
     for (const colorScheme of ["light", "dark"]) {
@@ -45,6 +63,13 @@ try {
     assert.equal(await page.locator(".overview-row").count(), 1);
     await page.locator(".overview-row").click();
     await page.locator("nav").waitFor();
+    assert.equal(
+      await page
+        .locator(".node .status.active svg")
+        .first()
+        .evaluate((el) => getComputedStyle(el).animationName),
+      "agentgraph-spin",
+    );
     assert.equal(await page.getByLabel("切换项目").inputValue(), main.id);
     assert.equal(page.url(), url + "&id=" + main.id);
     assert.ok(
@@ -73,6 +98,13 @@ try {
     { id: "task", version: 2, state: "done", evidence: "test" },
   ]);
   await page.getByText("交付 1 / 1").waitFor();
+  assert.equal(await ring.count(), 0);
+  assert.equal(
+    await page
+      .locator(".overview-row.done")
+      .evaluate((el) => getComputedStyle(el, "::before").animationName),
+    "none",
+  );
   await page.context().setOffline(true);
   await page.getByText("离线重连中").waitFor();
   await page.context().setOffline(false);
