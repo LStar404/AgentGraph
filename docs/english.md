@@ -1,0 +1,26 @@
+# AgentGraph
+
+Track the current task, blockers, dependencies, and acceptance evidence across long coding sessions. Each host gets a separate local SQLite database. The same project directory can have independent plans in Codex, Antigravity and DeepSeek Harness.
+
+![A fictional coastal observation project with four stages and 64 deliverables](images/coast.png)
+
+## Quick start
+
+Download the matching [release](https://github.com/makerY666/AgentGraph/releases/latest) and compare its SHA-256 before installation. Prebuilt views are included. For the portable installers, use Node.js 24 or later.
+
+**Codex Desktop** with Git and a plugin-capable Codex CLI
+
+```sh
+codex plugin marketplace add makerY666/AgentGraph
+codex plugin add agentgraph@agentgraph-local
+```
+
+Ask Codex once to “Create and pin the AgentGraph project dashboard.” Open that pinned conversation, then select a project. The link inside the conversation reopens the live panel. Pinning requires the desktop conversation tools.
+
+**Antigravity App 2.34+** — extract `AgentGraph-Antigravity.tar.gz`, then run `node install.mjs` inside the extracted agentgraph folder. Open AgentGraph from Plugins or the side pane. Progress cards are inline in chat. Restart the plugin MCP server after an update.
+
+**DeepSeek Harness** — install `AgentGraph-DeepSeek.tgz` via the desktop plugin manager or run `dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz` for the Web profile. Open the sidebar panel or click the progress indicator below an existing conversation's composer.
+
+Ask the assistant to “Initialize AgentGraph from the project plan, reuse existing task IDs, and record checkpoints, blockers and verified results as work progresses.” You can edit tasks directly. An agent needs the tools loaded in its session to write updates. Repository changes are separate signals in the Codex overview and never constitute completion evidence on their own.
+
+Disable AgentGraph in the host to stop its updates. Closing a tab only hides the view. Databases and exports are local plaintext. Model-visible tool output is subject to the host's data handling. Keep secrets out of the graph. See [verification notes](../VALIDATION.md) for tested surfaces and limitations.

@@ -1,0 +1,3 @@
+- insert:
+    - id: agentgraph
+      name: dsh-agentgraph

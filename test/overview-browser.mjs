@@ -1,0 +1,88 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+const root = mkdtempSync(join(tmpdir(), "ag-directory-"));
+process.env.AGENTGRAPH_HOME = join(root, "store");
+process.env.CODEX_HOME = join(root, "codex");
+const { open, init, update } = await import("../graph.mjs");
+const { serve } = await import("../server.mjs");
+const db = open(),
+  server = serve(db);
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const host = "http://127.0.0.1:" + server.address().port;
+const browser = await chromium.launch({
+  channel: process.env.CHANNEL || "chrome",
+});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  const url = host + "/?overview=1";
+  await page.goto(url);
+  await page.getByText(/还没有登记项目/).waitFor();
+  const folder = join(root, "a");
+  mkdirSync(folder);
+  const main = init(db, folder, "示例工程");
+  update(db, main.id, [{ id: "task", title: "打包发布", state: "active" }]);
+  init(db, root, "一个长项目名称".repeat(6));
+  await page.getByText(/打包发布/).waitFor();
+  for (const width of [320, 430, 900]) {
+    await page.setViewportSize({ width, height: 710 });
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme });
+      assert.ok(
+        await page.evaluate(
+          () =>
+            document.body.scrollWidth <= innerWidth &&
+            document.querySelector(".overview").scrollWidth <= innerWidth,
+        ),
+      );
+    }
+    await page.getByLabel("搜索项目").fill("打包");
+    assert.equal(await page.locator(".overview-row").count(), 1);
+    await page.locator(".overview-row").click();
+    await page.locator("nav").waitFor();
+    assert.equal(await page.getByLabel("切换项目").inputValue(), main.id);
+    assert.equal(page.url(), url + "&id=" + main.id);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.body.scrollWidth <= innerWidth &&
+          document.querySelector("header").scrollWidth <= innerWidth,
+      ),
+    );
+    await page.getByRole("link", { name: "返回总览" }).click();
+    await page.locator(".overview-row").first().waitFor();
+    assert.equal(page.url(), url);
+  }
+  writeFileSync(join(folder, "PROGRESS.md"), "Private fixture text");
+  await page.getByText("仓库有新进展，任务待核对").waitFor();
+  assert.ok(
+    !(await page.locator("body").innerText()).includes("Private fixture text"),
+  );
+  await page.getByText("交付 0 / 1").waitFor();
+  update(db, main.id, [
+    { id: "task", version: 1, checkpoint: "阶段成果已核对" },
+  ]);
+  await page.getByText("阶段成果已核对").waitFor();
+  await page.getByText("仓库有新进展，任务待核对").waitFor({ state: "hidden" });
+  update(db, main.id, [
+    { id: "task", version: 2, state: "done", evidence: "test" },
+  ]);
+  await page.getByText("交付 1 / 1").waitFor();
+  await page.context().setOffline(true);
+  await page.getByText("离线重连中").waitFor();
+  await page.context().setOffline(false);
+  await page.getByText("本地已连接").waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS overview: fresh DB, registration, filter, correct graph, return, live progress, offline, reconnect",
+  );
+} finally {
+  await browser.close();
+  server.close();
+  db.close();
+}

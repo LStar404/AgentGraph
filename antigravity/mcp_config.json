@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "progress": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/app.mjs"
+      ]
+    }
+  }
+}

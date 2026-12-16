@@ -1,0 +1,29 @@
+## 项目和数据
+
+项目 ID 来自规范化绝对路径。标准 Git 仓库和链接 worktree 按公共 Git 目录归一，非 Git 项目传相同的项目根路径。路径查询缓存 30 秒。Codex 数据默认在 `~/.agentgraph/graph.sqlite`。数据库采用 WAL、批事务、逐任务乐观版本与 schema user_version 1，高版本拒绝打开。设置 AGENTGRAPH_HOME 可给测试进程隔离数据，CODEX_HOME 可指定测试配置目录。测试时所有相关进程使用一致的环境。
+
+```powershell
+node cli.mjs list
+node cli.mjs init . 项目名
+node cli.mjs summary .
+node cli.mjs summary . 任务ID
+node cli.mjs apply . changes.json
+node cli.mjs export . project.json
+node cli.mjs backup snapshot.sqlite
+```
+
+示例请在仓库外新建一个空目录，例如 `New-Item -ItemType Directory "$HOME\AgentGraphExample"`，再运行 `node cli.mjs apply "$HOME\AgentGraphExample" plugins/agentgraph/example.json`。JSON 导入用 `node cli.mjs import 另一个未登记目录 project.json`，只使用可信导出。导入保留任务、历史、版本和身份。数据库级恢复先停止所有使用者，保留原 graph.sqlite、-wal、-shm 为一组，移到独立备份位置，再把在线备份复制为 graph.sqlite 并重新启动。勿在服务运行时直接替换数据库。
+
+## MCP 约定
+
+- graph_read 默认返回目标、根节点、自己的任务、检查点、最近活动和少量就绪工作。view 支持 ready、open、mine、critical、search、history、heartbeat、widget、dashboard、overview。id 加 depth 查询局部子树。列表支持 offset 和 limit，历史用 before。路径传工作区绝对路径。
+- graph_update 首次传 path、name、goal 和 changes。新增可用简短 ID，依赖和父项可引用同批 ID。已有节点必须带 version。子 Agent 使用独立 agent 及 parentAgent，不能取得身份时以明确认领为准。claim 为 true 认领并启动，活跃认领有效 30 分钟，检查点或 heartbeat 续期。到期后允许重新认领，原记录不会自动判失败。负责人可更新 agent 与 handoff 交接，人工分配由用户调整。mergeInto 合并并保留取消节点和变更记录。
+- 状态 done 要求 evidence 且 issues 为空。blocked 需要 blocker。父项有验收条件时，子项全完后仍需验收。证据是填写者提交的记录，工具只校验是否具备证据，不能判定测试本身是否真实。权重全有时才显示工作量占比。工具不会将模型自报百分比计为进度。
+- 看板断开不影响 MCP，MCP 离线不影响本地 CLI。若数据库失败，保留当前工作，下次先重读版本再补写，未送达的更新没有自动重放队列。
+
+## 技术与验证
+
+React、TypeScript、Lucide、esbuild 与自定义 SVG 分支布局。Node 内置 SQLite 和 stdio 服务，运行时不需要额外数据库进程。[Beads](https://github.com/gastownhall/beads) 的依赖查询、任务认领与版本管理值得复用，但采用 Dolt。此版本直接实现所需子集，以便在本机统一管理层次验收、人工变更前后值和会话租约，降低部署依赖。代价是没有跨机同步或数据库分支合并。
+
+执行 `npm ci`、`npm run build`、`npx tsc`、`npm test`、`node test/browser.mjs`、`node test/widget-browser.mjs`。安装插件的真实环境可额外执行 `pwsh -File test/package.ps1 -Bundle Lite` 和 `pwsh -File test/package.ps1 -Bundle Windows-x64`。浏览器测试默认使用已安装 Chrome，也可设置 CHANNEL=msedge。详见 [验收与性能报告](../VALIDATION.md)。
+

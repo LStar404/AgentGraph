@@ -1,0 +1,63 @@
+name: Codex portable plugin
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npm run package:plugin
+      - run: node antigravity/install.mjs --package
+      - run: node deepseek/package.mjs
+      - run: node test/host-isolation.mjs
+      - run: node test/antigravity.mjs
+      - run: npm test
+      - name: Check the committed UI bundle
+        if: runner.os == 'Linux'
+        run: git diff --exit-code -- plugins/agentgraph/dist/
+      - name: Exercise the native Codex plugin lifecycle
+        if: runner.os != 'Windows'
+        run: |
+          npm install -g @openai/codex@0.178.0
+          node test/portable.mjs
+          node test/git-install.mjs
+      - name: Install from the public GitHub source as a new user
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.event.repository.private == false
+        env:
+          CODEX_HOME: ${{ runner.temp }}/codex-public
+          AGENTGRAPH_HOME: ${{ runner.temp }}/agentgraph-public
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          mkdir -p "$CODEX_HOME"
+          cd "$RUNNER_TEMP"
+          codex plugin marketplace add "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          codex plugin add agentgraph@agentgraph-local
+          node "$GITHUB_WORKSPACE/codex-control.mjs"
+      - run: node test/browser.mjs
+      - run: node test/widget-browser.mjs
+      - run: node test/overview-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: AgentGraph-Codex-portable
+          path: |
+            output/AgentGraph-Codex.tar.gz*
+            output/AgentGraph-Antigravity.tar.gz*
+            output/AgentGraph-DeepSeek.tgz*
+          if-no-files-found: error

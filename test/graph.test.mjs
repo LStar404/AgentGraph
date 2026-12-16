@@ -1,0 +1,301 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { execFileSync, execFile } from "node:child_process";
+import { promisify } from "node:util";
+const temp = mkdtempSync(join(tmpdir(), "graph-test-"));
+process.env.AGENTGRAPH_HOME = join(temp, "store");
+process.env.CODEX_HOME = join(temp, "codex");
+const { open, init, identify, update, snapshot, history, project, rows } =
+  await import("../graph.mjs");
+const { query, call } = await import("../context.mjs");
+const { serve } = await import("../server.mjs");
+const db = open();
+const folder = () => mkdtempSync(join(temp, "task-"));
+function fixture() {
+  const path = folder(),
+    { id } = init(db, path, "试验", "目标");
+  const put = (...changes) => update(db, id, changes);
+  const state = () => snapshot(db, id);
+  return {
+    path,
+    id,
+    put,
+    state,
+    get: (key) => state().tasks.find((t) => t.id === key),
+  };
+}
+const node = (args, input = "", env = process.env) =>
+  execFileSync(process.execPath, args, {
+    input,
+    env,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+test("hierarchy, inherited gates, evidence, weighted count and reopening", () => {
+  const { put, get, state } = fixture();
+  put(
+    { id: "a", title: "架构", weight: 1 },
+    { id: "b", title: "实现", deps: ["a"], acceptance: "编译通过" },
+    { id: "b1", title: "端口", parent: "b", weight: 2 },
+  );
+  assert.equal(get("b1").status, "waiting");
+  assert.throws(() => put({ id: "a", version: 1, state: "done" }));
+  put({ id: "a", version: 1, state: "done", evidence: "评审通过" });
+  assert.equal(state().weighted, 1 / 3);
+  assert.equal(get("b1").status, "ready");
+  put({ id: "b1", version: 1, state: "done", evidence: "测试通过" });
+  assert.equal(get("b").status, "review");
+  put({ id: "b", version: 1, state: "done", evidence: "构建成功" });
+  put({ id: "b1", version: 2, state: "blocked", blocker: "回归" });
+  assert.equal(get("b").status, "blocked");
+  assert.equal(get("b").done, 0);
+});
+test("DAG check rolls back batch, resolves merge and keeps history", () => {
+  let { id, put, get } = fixture();
+  put(
+    { id: "a", title: "a" },
+    { id: "b", title: "b", parent: "a" },
+    { id: "c", title: "c", deps: ["b"] },
+  );
+  assert.throws(() =>
+    put({ id: "a", version: 1, deps: ["c"] }, { id: "x", title: "x" }),
+  );
+  assert.equal(get("x"), undefined);
+  put({ id: "b", version: 1, mergeInto: "a", reason: "重复" });
+  assert.deepEqual(get("c").deps, ["a"]);
+  assert.equal(get("b").status, "cancelled");
+  assert.equal(history(db, id, "b").length, 2);
+});
+test("two independent processes compete, stale writes fail; handoff visible across sessions", async () => {
+  const { id, path, put, get } = fixture();
+  put({ id: "a", title: "协作" });
+  const jobs = ["one", "two"].map((agent) =>
+    promisify(execFile)(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        "import {open,update} from './graph.mjs';update(open(),'" +
+          id +
+          "',[{id:'a',version:1,claim:true}],'" +
+          agent +
+          "')",
+      ],
+      { windowsHide: true },
+    ),
+  );
+  const all = await Promise.allSettled(jobs);
+  assert.equal(all.filter((r) => r.status === "fulfilled").length, 1);
+  const t = get("a");
+  assert.throws(() =>
+    update(db, id, [{ id: "a", version: 2, claim: true }], "three"),
+  );
+  update(
+    db,
+    id,
+    [
+      {
+        id: "a",
+        version: 2,
+        checkpoint: "首轮",
+        handoff: "复测",
+        agent: "other",
+      },
+    ],
+    t.agent,
+  );
+  assert.equal(call(open(), { path, agent: "other" }).mine[0].handoff, "复测");
+  put({ id: "a", version: 3, acceptance: "新的验收" });
+  assert.equal(call(db, { path, agent: "other" }).human[0][0], "a");
+  assert.throws(() => put({ id: "a", version: 3, state: "paused" }));
+});
+test("worktree resolves to same project, other folders isolated", () => {
+  const path = folder(),
+    work = path + "-copy";
+  const git = (...args) =>
+    execFileSync("git", ["-C", path, ...args], {
+      windowsHide: true,
+      stdio: "ignore",
+    });
+  git("init");
+  git(
+    "-c",
+    "user.name=test",
+    "-c",
+    "user.email=test@example.invalid",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "fixture",
+  );
+  git("worktree", "add", "--detach", work);
+  assert.equal(identify(path).id, identify(work).id);
+  assert.notEqual(identify(path).id, identify(folder()).id);
+});
+test("stdio lifecycle and child registration, compact recovery, offline MCP does not crash", () => {
+  const { path, id, put } = fixture();
+  put({
+    id: "job",
+    title: "研究",
+    agent: "child",
+    state: "active",
+    checkpoint: "checkpoint",
+  });
+  const hook = (event) =>
+    node(
+      ["hook.mjs"],
+      JSON.stringify({
+        session_id: "main",
+        agent_id: "child",
+        cwd: path,
+        hook_event_name: event,
+        source: "compact",
+      }),
+    );
+  hook("SubagentStart");
+  assert.equal(rows(db, id, "agents")[0].parent, "main");
+  assert.match(hook("SessionStart"), /job/);
+  const request = (id, method, params) =>
+    JSON.stringify({ jsonrpc: "2.0", id, method, params });
+  const input = [
+    request(1, "initialize", { protocolVersion: "2025-06-18" }),
+    request(2, "tools/list"),
+    request(3, "tools/call", {
+      name: "graph_read",
+      arguments: { path, id: "job" },
+    }),
+  ].join("\n");
+  assert.match(node(["mcp.mjs"], input), /checkpoint/);
+  const bad = join(temp, "file");
+  writeFileSync(bad, "bad");
+  const out = node(["mcp.mjs"], input, {
+    ...process.env,
+    AGENTGRAPH_HOME: bad,
+  });
+  assert.match(out, /isError/);
+  assert.equal(
+    node(["hook.mjs"], "invalid", { ...process.env, AGENTGRAPH_HOME: bad }),
+    "",
+  );
+});
+test("dashboard shared DB, rejects foreign origin and preserves snapshot on export/import", async (t) => {
+  const { path, id, get } = fixture(),
+    server = serve(db);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const url = "http://127.0.0.1:" + server.address().port;
+  const post = (origin) =>
+    fetch(url + "/api/update", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ id, changes: [{ id: "a", title: "说明" }] }),
+    });
+  assert.equal((await post("https://example.org")).status, 403);
+  assert.equal((await post(url)).status, 200);
+  assert.equal(get("a").source, "user");
+  for (const sample of [true, false]) {
+    const response = await fetch(url + "/api/projects", {
+      method: "POST",
+      headers: { origin: url, "content-type": "application/json" },
+      body: JSON.stringify({ name: "独立项目", sample }),
+    });
+    assert.equal(response.status, 200);
+    const standalone = snapshot(db, (await response.json()).id);
+    assert.equal(standalone.tasks.length, sample ? 5 : 0);
+  }
+  const target = folder(),
+    file = join(temp, "out.json");
+  node(["cli.mjs", "export", path, file]);
+  node(["cli.mjs", "import", target, file]);
+  assert.equal(snapshot(db, identify(target).id).tasks[0].title, "说明");
+  node(["cli.mjs", "backup", join(temp, "save.sqlite")]);
+});
+test("install, upgrade and remove preserve unrelated config, hooks and data", () => {
+  const dir = process.env.CODEX_HOME;
+  mkdirSync(dir);
+  const config = join(dir, "config.toml"),
+    hooks = join(dir, "hooks.json");
+  const orig = "[features]\nhooks = true\n";
+  writeFileSync(config, orig);
+  writeFileSync(
+    hooks,
+    '{"hooks":{"Stop":[{"hooks":[{"command":"existing"}]}]}}',
+  );
+  node(["setup.mjs", "install"]);
+  node(["setup.mjs", "install"]);
+  assert.equal(JSON.parse(readFileSync(hooks)).hooks.Stop.length, 2);
+  assert.equal(
+    (readFileSync(config, "utf8").match(/mcp_servers.agentgraph/g) || [])
+      .length,
+    1,
+  );
+  node(["setup.mjs", "uninstall"]);
+  assert.equal(readFileSync(config, "utf8"), orig);
+  assert.equal(JSON.parse(readFileSync(hooks)).hooks.Stop.length, 1);
+});
+test("project overview excludes planning, avoids double counts, refreshes on changes", async (t) => {
+  const { id, put } = fixture(),
+    server = serve(db);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const url = "http://127.0.0.1:" + server.address().port + "/api/overview";
+  const summary = async () =>
+    (await (await fetch(url)).json()).find((x) => x.id === id);
+  assert.equal((await summary()).total, 0);
+  put(
+    {
+      id: "plan",
+      title: "规划",
+      module: "规划档案",
+      state: "done",
+      evidence: "OK",
+    },
+    { id: "root", title: "交付" },
+    { id: "ok", title: "已测", parent: "root", state: "done", evidence: "OK" },
+    {
+      id: "blocked",
+      title: "受阻",
+      parent: "root",
+      state: "blocked",
+      blocker: "保密细节",
+    },
+    { id: "doing", title: "执行", parent: "root", state: "active" },
+    { id: "cancel", title: "已放弃", parent: "root", state: "cancelled" },
+  );
+  const before = await summary();
+  assert.deepEqual(
+    [before.total, before.done, before.active, before.blocked, before.focus],
+    [3, 1, 1, 1, "执行"],
+  );
+  assert.equal(before.path, undefined);
+  assert.ok(!JSON.stringify(before).includes("保密细节"));
+  assert.deepEqual(before, await summary());
+  put({ id: "doing", version: 1, state: "done", evidence: "OK" });
+  const after = await summary();
+  assert.deepEqual([after.done, after.active, after.focus], [2, 0, "受阻"]);
+});
+test("1000-node staged graph and bounded reads", () => {
+  const { id, put, state } = fixture();
+  const start = performance.now();
+  put(
+    ...Array.from({ length: 1000 }, (_, i) => ({
+      id: "t" + i,
+      title: "模块 " + i,
+      parent: i ? "t" + Math.floor((i - 1) / 5) : "",
+    })),
+  );
+  const written = performance.now();
+  const graph = state();
+  const end = performance.now();
+  assert.equal(graph.tasks.length, 1000);
+  const summary = JSON.stringify(query(db, id, {}, "new"));
+  assert.ok(summary.length < 2000);
+  console.log({
+    writeMs: written - start,
+    readMs: end - written,
+    summaryChars: summary.length,
+  });
+});

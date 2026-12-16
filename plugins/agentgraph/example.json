@@ -1,0 +1,38 @@
+[
+  {
+    "id": "plan",
+    "title": "离线实验设计",
+    "state": "done",
+    "evidence": "示例 · 已核对固定输入与三个候选"
+  },
+  {
+    "id": "run",
+    "title": "候选验算",
+    "deps": [
+      "plan"
+    ]
+  },
+  {
+    "id": "input",
+    "parent": "run",
+    "title": "准备样本",
+    "state": "active",
+    "checkpoint": "正在补全边界输入"
+  },
+  {
+    "id": "verify",
+    "parent": "run",
+    "title": "检查正确性",
+    "deps": [
+      "input"
+    ]
+  },
+  {
+    "id": "bench",
+    "title": "性能对照",
+    "deps": [
+      "run"
+    ],
+    "acceptance": "只比较通过正确性测试的候选"
+  }
+]
