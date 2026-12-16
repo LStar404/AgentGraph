@@ -2,6 +2,9 @@
   <img src="plugins/agentgraph/assets/icon.svg" width="64" height="64" alt="">
 </p>
 <h1 align="center">AgentGraph</h1>
+
+[![HOL Guard](https://hol.org/api/registry/badges/plugin?slug=makery666%2Fagentgraph&metric=release&format=svg)](https://hol.org/registry/plugins/makery666%2Fagentgraph?utm_source=hol_marketplace&utm_medium=plugins_badge&utm_campaign=plugins&utm_content=makery666%2Fagentgraph&ref=plugin-author-17eea9bb)
+
 <p align="center"><strong>在 Codex、Antigravity 和 DeepSeek Harness 里追踪项目交付</strong></p>
 <p align="center">
   <strong>简体中文</strong> · <a href="docs/english.md">English</a> · <a href="docs/japanese.md">日本語</a>
