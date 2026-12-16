@@ -1,10 +1,16 @@
 # AgentGraph
 
-**Start a new chat without rebuilding the project plan from memory.** See which tasks can run, which tests passed and what the last agent left unfinished. Each host keeps its own local SQLite database. Chats in the same host can pick up the same project without mixing it with work from another host.
+**Three new commits. Zero new deliverables. Did the agent miss an update, or is a test still blocked?**
 
-[Try the interactive handoff](https://makery666.github.io/AgentGraph/?lang=en) · [MIT license](../LICENSE) · [Report a problem privately](../SECURITY.md)
+AgentGraph gives you a local task graph in Codex, Antigravity and DeepSeek Harness. Follow a blocked milestone back to the missing input. Inspect the evidence on each completed task. Count the leaf deliverables once, even when a phase and all its subtasks are marked done.
 
-Restore two missing timestamps, run a calibration and see what unlocks. The demo uses fictional data and resets on refresh. In the plugin, progress reflects checkpoints written by you or an agent. A commit alone never marks a task complete.
+The Codex overview flags repository activity newer than the last task update. That is a reason to check the record. It never turns a commit into a passed test. Other hosts have their own task stores and do not receive this Git signal.
+
+For a single fix with no dependent work, the host’s built-in plan may be all you need.
+
+[Try the dependency demo](https://makery666.github.io/AgentGraph/?lang=en) · [MIT license](../LICENSE) · [Report a problem privately](../SECURITY.md)
+
+Click **Simulate commit** and watch the warning appear while the count stays put. Restore the missing timestamps and complete calibration to see when evaluation unlocks. The demo uses fictional data and resets on refresh. In the plugin, progress reflects checkpoints written by you or an agent.
 
 [![Four fictional tasks show how restoring the replay and calibrating tides unlocks evaluation](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
 

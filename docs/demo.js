@@ -15,7 +15,7 @@ const tasks = [
   {
     title: ["Historical replay", "历史回放"], needs: [0],
     checkpoint: ["Two stations lack timestamps. Replay stopped.", "两个站点缺少时间戳，回放中断。"],
-    next: ["Restore timestamps, then calibrate tides to unlock evaluation.", "补齐时间戳并完成回放，再校准潮位，就能评估预报。"],
+    next: ["Restore timestamps. Calibration can run in parallel. Evaluation needs both.", "补齐时间戳。潮位校准可以同时做，两项都通过才能评估预报。"],
     action: ["Restore timestamps", "补齐时间戳"],
     evidence: ["24 hours replayed for all 12 stations.", "12 个站点均完成 24 小时回放。"],
   },
@@ -38,6 +38,19 @@ const nodes = all(".node");
 const edges = tasks.flatMap(({needs}, i) => needs.map(n => [n, i]));
 const done = new Set([0]);
 let selected = 1;
+let repoMinute = 0, taskMinute = 1;
+function renderActivity() {
+  const stale = repoMinute > taskMinute;
+  const time = n => String(Math.floor(n / 60 + 9) % 24).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+  const activity = $("#activity");
+  activity.dataset.stale = stale;
+  activity.textContent = "Codex · Git " + time(repoMinute) + t(" · Tasks ", " · 任务 ") + time(taskMinute)
+    + (stale ? t(" · New commit. Check progress. Completion count unchanged.", " · 代码有新提交，请核对进度。完成数未变。") : "");
+}
+$("#commit").onclick = () => {
+  repoMinute = Math.max(repoMinute, taskMinute) + 1;
+  renderActivity();
+};
 const unmet = i => tasks[i].needs.filter(n => !done.has(n));
 const state = i => done.has(i) ? "done" : unmet(i).length ? "waiting" : i === 1 ? "blocked" : "ready";
 const title = i => t(...tasks[i].title);
@@ -61,6 +74,7 @@ function drawEdges() {
 }
 
 function render() {
+  renderActivity();
   const summary = selected === tasks.length;
   const next = tasks.findIndex((_, i) => !done.has(i));
   const count = done.size + " / " + tasks.length;
@@ -89,7 +103,7 @@ function render() {
     const checkpoint = blockedBy ? t("Waiting on ", "等待完成") + blockedBy : t(...task.checkpoint);
     fields.push([t("Checkpoint", "检查点"), finished ? t("Completed", "已完成") : checkpoint]);
     const nextStep = waiting.length ? waiting[0] : next;
-    const follow = nextStep < 0 ? t("Review the handoff", "查看交接摘要") : t("Open ", "查看") + title(nextStep);
+    const follow = nextStep < 0 ? t("Review evidence", "查看验收证据") : t("Open ", "查看") + title(nextStep);
     let step = finished || blockedBy ? follow : t(...task.next);
     if (!finished && selected === 1 && done.has(2)) {
       step = t("Restore timestamps and replay 24 hours to unlock evaluation.", "补齐时间戳，回放 24 小时数据，就能评估预报。");
@@ -101,12 +115,14 @@ function render() {
     fields.push([t("Sample evidence", "模拟证据"), id(previous) + " · " + t(...tasks[previous].evidence)]);
     label = finished || blockedBy ? follow : t(...task.action);
   }
-  $("#fields").innerHTML = `<h3>${summary ? t("Handoff summary", "交接摘要") : title(selected)}</h3>
+  $("#fields").innerHTML = `<h3>${summary ? t("Verification summary", "验收摘要") : title(selected)}</h3>
     <dl>${fields.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("")}</dl>`;
   $("#action").innerHTML = `<span>${label}</span><span aria-hidden="true">→</span>`;
 }
 
 function reset() {
+  repoMinute = 0;
+  taskMinute = 1;
   done.clear();
   done.add(0);
   selected = 1;
@@ -118,6 +134,7 @@ $("#action").onclick = () => {
   const pending = unmet(selected);
   if (pending.length) selected = pending[0];
   else {
+    if (!done.has(selected)) taskMinute = Math.max(repoMinute, taskMinute) + 1;
     done.add(selected);
     selected = tasks.findIndex((_, i) => !done.has(i));
     if (selected < 0) selected = tasks.length;
@@ -193,14 +210,14 @@ tabs.forEach((tab, i) => {
 selectTab(tabs[0]);
 function translate() {
   document.documentElement.lang = zh ? "zh-CN" : "en";
-  document.title = t("AgentGraph · Project graphs for coding agents", "AgentGraph · 编程助手的项目任务图");
+  document.title = t("AgentGraph · Code landed. What’s still blocked?", "AgentGraph · 代码提交了，还有什么没验收？");
   translations.forEach(([el, en]) => el.textContent = t(en, el.dataset.zh));
   $("#lang").textContent = t("中文", "English");
   $("#lang").lang = t("zh-CN", "en");
   $("#guide").href = "https://github.com/makerY666/AgentGraph" + t("/blob/main/docs/english.md", "#readme");
   $("#tabs").setAttribute("aria-label", t("Host", "平台"));
   all(".copy").forEach(button => button.textContent = t("Copy", "复制"));
-  $("h1").innerHTML = t("Pick up where your<br>coding agent left off<span>.</span>", "换个会话，<br>不用再翻聊天记录<span>。</span>");
+  $("h1").innerHTML = t("Code landed.<br>What’s still blocked<span>?</span>", "代码提交了，<br>还有什么没验收<span>？</span>");
   render();
 }
 $("#lang").onclick = () => {

@@ -29,11 +29,19 @@ try {
     );
     if (capture) {
       mkdirSync("output/launch", { recursive: true });
+      await page.setViewportSize({ width: 1366, height: 920 });
       await page.screenshot({ path: "output/launch/" + lang + ".png" });
       // A fixed viewport keeps all four recorded states aligned in the GIF.
       await page.addStyleTag({ content: ".canvas { min-height: 440px }" });
     }
+    const activity = page.locator("#activity");
+    assert.equal(await activity.getAttribute("data-stale"), "false");
+    const count = await page.locator("#progress").innerText();
+    await page.locator("#commit").click();
+    assert.equal(await activity.getAttribute("data-stale"), "true");
+    assert.equal(await page.locator("#progress").innerText(), count);
     for (let i = 1; i <= 4; i++) {
+      assert.equal(await activity.getAttribute("data-stale"), String(i === 1));
       await page.waitForTimeout(220);
       assert.match(
         await page.locator("#progress").innerText(),
@@ -47,9 +55,11 @@ try {
     }
     assert.match(
       await page.locator("#fields").innerText(),
-      /Handoff summary|交接摘要/,
+      /Verification summary|验收摘要/,
     );
+    await page.locator("#commit").click();
     await page.locator("#reset").click();
+    assert.equal(await activity.getAttribute("data-stale"), "false");
     await page.locator("#lang").click();
     assert.match(await page.locator("#progress").innerText(), /1\s*\/\s*4/);
     for (const width of [320, 390, 768, 1280]) {
@@ -69,7 +79,7 @@ try {
     console.log(
       "PASS",
       lang,
-      "handoff, reset, language, responsive installation guide",
+      "stale commit, dependencies, evidence, reset, responsive installation guide",
     );
   }
 } finally {

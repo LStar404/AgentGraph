@@ -58,6 +58,10 @@ p { color: var(--muted); margin: 16px 0 }
 .bars i { width: 16px; height: 6px; border-radius: 2px; background: var(--line) }
 .bars .filled { background: var(--sea) }
 #reset { padding-left: 8px }
+.repo { display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); background: var(--paper); padding: 0 24px; font-size: 14px; color: var(--muted) }
+#commit { color: var(--sea); flex-shrink: 0 }
+#commit:hover { text-decoration: underline; text-underline-offset: 4px }
+#activity[data-stale=true] { color: var(--rust); font-weight: 600 }
 .canvas { display: grid; grid-template-columns: 1fr 32% }
 #graph {
   position: relative;
@@ -144,6 +148,8 @@ footer a, #install a { display: inline-flex; align-items: center; min-height: 44
   .bars { display: none }
 }
 @media (max-width: 740px) {
+  .repo { padding: 8px 16px; gap: 12px; font-size: 12px }
+  #commit { font-size: 13px; gap: 4px }
   nav { gap: 12px; min-height: 64px }
   .brand { font-size: 18px; gap: 4px }
   .brand img { width: 22px; height: 22px }
@@ -183,10 +189,12 @@ footer a, #install a { display: inline-flex; align-items: center; min-height: 44
   .node, .node[data-task] { padding-inline: 8px }
 }
 @media (min-width: 981px) and (max-height: 800px) {
-  .intro { padding: 28px 0 }
+  .intro { padding: 20px 0 }
+  .detail { padding: 16px 24px; gap: 16px }
+  .toolbar { padding-block: 4px }
   h1 { font-size: 52px }
   .intro p { font-size: 16px; margin-top: 12px }
-  #tide { max-height: 196px }
+  #tide { max-height: 184px }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important }

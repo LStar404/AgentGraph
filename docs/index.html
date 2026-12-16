@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AgentGraph · Project graphs for coding agents</title>
-  <meta name="description" content="Track dependencies, review evidence and resume work across coding sessions with AgentGraph for Codex, Antigravity and DeepSeek Harness.">
+  <title>AgentGraph · Code landed. What’s still blocked?</title>
+  <meta name="description" content="Trace each completed deliverable to its evidence and see which dependencies block parallel work in Codex, Antigravity and DeepSeek Harness.">
   <link rel="canonical" href="https://makery666.github.io/AgentGraph/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="AgentGraph · Pick up where your coding agent left off">
-  <meta property="og:description" content="See what's verified, what's blocked and what to do next. Try the interactive handoff for Codex, Antigravity and DeepSeek Harness.">
+  <meta property="og:title" content="AgentGraph · Code landed. What’s still blocked?">
+  <meta property="og:description" content="Try a simulated commit. Check the evidence behind each completed task and see which dependencies still block a forecast.">
   <meta property="og:url" content="https://makery666.github.io/AgentGraph/">
   <meta property="og:image" content="https://makery666.github.io/AgentGraph/images/preview.png">
   <meta property="og:image:alt" content="Tidewatch demo showing how delayed historical replay blocks forecast evaluation">
@@ -31,8 +31,8 @@
   <main>
     <section class="intro">
       <div>
-        <h1>Pick up where your<br>coding agent left off<span>.</span></h1>
-        <p data-zh="在本地任务图上查看上次验证到哪、哪里卡住、下一步做什么。支持 Codex、Antigravity 和 DeepSeek Harness。">Skip the chat history. See what passed, what is blocked and what to do next in a local graph for Codex, Antigravity or DeepSeek Harness.</p>
+        <h1>Code landed.<br>What’s still blocked<span>?</span></h1>
+        <p data-zh="多个任务并行时，点开已完成项查验收证据，沿依赖线看谁还在等谁。进度只统计末级交付。支持 Codex、Antigravity 和 DeepSeek Harness。">See which tasks can run in parallel and which have to wait. Each completed deliverable counts once, with evidence you can inspect in Codex, Antigravity or DeepSeek Harness.</p>
       </div>
       <svg id="tide" hidden viewBox="0 0 440 200" fill="none" aria-hidden="true" focusable="false">
         <path stroke="#dcdedb" d="M20 32H420M20 96H420M20 160H420M20 32V160M120 32V160M220 32V160M320 32V160M420 32V160"/>
@@ -59,6 +59,13 @@
           <span data-zh="重置">Reset</span>
         </button>
       </div>
+      <div class="repo">
+        <button id="commit">
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M1 12h6m10 0h6"/></svg>
+          <span data-zh="模拟提交">Simulate commit</span>
+        </button>
+        <span id="activity" role="status"></span>
+      </div>
       <div class="canvas">
         <div id="graph">
           <svg id="edges" aria-hidden="true"><path/><path/><path/><path/></svg>
@@ -77,7 +84,7 @@
     <section id="install">
       <div>
         <h2 data-zh="安装 AgentGraph">Install AgentGraph</h2>
-        <p data-zh="每个平台独立保存本地任务图。同一平台内的多个会话可以接续同一个项目。">Each host stores its own local graph. Sessions in the same host can share a project.</p>
+        <p data-zh="每个平台独立保存本地任务图。你或助手标记完成时，需要填写验收证据。">Each host stores its own local graph. You or your agent supply evidence when marking a task complete.</p>
         <p data-zh="下载后，请先核对发布页的 SHA-256 校验值。">Check downloaded files against the SHA-256 checksums on the release page.</p>
         <a href="https://github.com/makerY666/AgentGraph/releases/latest" data-zh="下载与校验文件 ↗">Downloads and checksums ↗</a>
       </div>

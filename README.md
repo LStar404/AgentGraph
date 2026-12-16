@@ -1,12 +1,20 @@
 # AgentGraph
 
-**换了一个对话，还得从头解释项目做到哪了吗？**
+**仓库又多了 3 个提交，为什么交付进度还是 0？**
 
-AgentGraph 把聊天里容易丢掉的三件事留在本地任务图上。**谁在等谁，哪一步已经验收，下一位 Agent 从哪里接手。** 在 Codex、Antigravity 或 DeepSeek Harness 里打开进度，点开任务就能看到上次检查点、阻塞原因和验证记录。
+可能是 Agent 忘了更新任务，也可能是代码合并了，端到端回放还没通过。两个情况需要你做的事完全不同。
 
-**[免安装体验 · 解除一次阻塞](https://makery666.github.io/AgentGraph/?lang=zh)**　[安装提示词](#复制给你的助手) · [下载插件](https://github.com/makerY666/AgentGraph/releases/latest) · [验收记录](VALIDATION.md)
+AgentGraph 是 **Codex、Antigravity 和 DeepSeek Harness** 的本地任务图插件。适合几个模块并行开发、验收条件互相依赖的项目。
 
-**Picking up a project in a new chat?** See which tasks are blocked, what passed verification and where to resume. [Interactive demo](https://makery666.github.io/AgentGraph/?lang=en) · [English quick start](docs/english.md)
+- **分清漏记和没做完。** Codex 总览并排显示最近提交、已跟踪文件的变化和任务更新时间。仓库进展晚于任务记录时，提示「任务待核对」，交付数保持不变。
+- **找出交付卡在哪。** 比如校准完成了，误差评估还在等两座站点的历史数据。沿依赖线找到缺失的前置项，就知道该先解决什么。
+- **让完成数有据可查。** 父阶段和子任务不会重复计数。点开已完成的任务可以看记录的测试结果或提交。插件要求填写证据，证据是否足以验收仍由你判断。
+
+如果只是修一个小 bug，宿主自带的计划通常就够了。
+
+**[免安装体验 · 模拟一次提交](https://makery666.github.io/AgentGraph/?lang=zh#demo)**　[安装提示词](#复制给你的助手) · [下载插件](https://github.com/makerY666/AgentGraph/releases/latest) · [验收记录](VALIDATION.md)
+
+**Code landed. What’s still blocking delivery?** Trace a blocked milestone to its dependencies and inspect the evidence behind the count. [Interactive demo](https://makery666.github.io/AgentGraph/?lang=en) · [English quick start](docs/english.md)
 
 [![四个任务的模拟演示，从补齐时间戳到解锁预报评估](docs/images/handoff-zh.gif)](https://makery666.github.io/AgentGraph/?lang=zh#demo)
 
@@ -14,7 +22,7 @@ AgentGraph 把聊天里容易丢掉的三件事留在本地任务图上。**谁�
 
 虚构项目 **潮汐 · 海岸观测平台** 有 4 个阶段、16 个工作包和 64 项交付。数据接入已经完成，历史回放还缺两个站点的时间戳。建模组可以继续做潮位校准，误差评估需要等两个依赖都通过。
 
-在[四项任务的交互演示](https://makery666.github.io/AgentGraph/?lang=zh#demo)里试试补齐时间戳，再完成校准。你会看到误差评估何时解锁。演示在浏览器内运行，只使用虚构数据，刷新即可复原。
+在[四项任务的交互演示](https://makery666.github.io/AgentGraph/?lang=zh#demo)里点「模拟提交」，观察提示和计数。再补齐时间戳、完成校准，看看误差评估在哪一步解锁。演示只使用虚构数据，刷新即可复原。
 
 下图是插件实际渲染的完整示例，点开可放大查看。
 
