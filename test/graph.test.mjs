@@ -277,6 +277,54 @@ test("project overview excludes planning, avoids double counts, refreshes on cha
   const after = await summary();
   assert.deepEqual([after.done, after.active, after.focus], [2, 0, "受阻"]);
 });
+test("a legacy session can change Git without advancing accepted work", async (t) => {
+  const path = folder();
+  const git = (...args) =>
+    execFileSync("git", ["-C", path, ...args], {
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+  git("init", "-q");
+  const { id } = init(db, path, "老会话");
+  update(db, id, [{ id: "work", title: "开发", state: "active" }]);
+  const file = join(path, "unpublished file.txt");
+  writeFileSync(file, "initial");
+  git("add", ".");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.org",
+    "commit",
+    "--no-gpg-sign",
+    "-qm",
+    "private commit text",
+  );
+  writeFileSync(file, "private working copy");
+  writeFileSync(join(path, "untracked.txt"), "not counted");
+  const server = serve(db);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const overview = async () => {
+    const res = await fetch(
+      "http://127.0.0.1:" + server.address().port + "/api/overview",
+    );
+    return (await res.json()).find((p) => p.id === id);
+  };
+  const before = await overview();
+  assert.equal(before.commit, git("rev-parse", "HEAD").slice(0, 8));
+  assert.equal(before.changed, 1);
+  assert.ok(before.edited);
+  assert.doesNotMatch(
+    JSON.stringify(before),
+    /unpublished|private commit|private working/,
+  );
+  assert.deepEqual([before.done, before.total, before.active], [0, 1, 1]);
+  update(db, id, [
+    { id: "work", version: 1, state: "done", evidence: "checked" },
+  ]);
+  assert.equal((await overview()).done, 1);
+});
 test("1000-node staged graph and bounded reads", () => {
   const { id, put, state } = fixture();
   const start = performance.now();

@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   mkdirSync,
@@ -13,7 +13,7 @@ import { home, disabled } from "./graph.mjs";
 import { setTracking, removeLegacyGuide } from "./switch.mjs";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const codexHome = process.env.CODEX_HOME || join(homedir(), ".codex");
-const root = join(home, "marketplace"),
+const root = resolve(home, "marketplace"),
   dir = join(root, "plugins", "agentgraph");
 const name = "agentgraph-local",
   selector = "agentgraph@" + name;
@@ -87,8 +87,10 @@ function pack() {
     mcpServers: {
       agentgraph: {
         command: runtime,
-        args: ["./mcp.mjs"],
-        cwd: "./",
+        // Live Codex turns can reconnect with the old launch descriptor
+        // after an upgrade removes its versioned plugin cache.
+        args: [join(dir, "mcp.mjs")],
+        cwd: dir,
         env: {
           AGENTGRAPH_PREVIEW: "1",
           CODEX_HOME: codexHome,
