@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentGraph · Project graphs for coding agents</title>
+  <meta name="description" content="Track dependencies, review evidence and resume work across coding sessions with AgentGraph for Codex, Antigravity and DeepSeek Harness.">
+  <link rel="canonical" href="https://makery666.github.io/AgentGraph/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AgentGraph · Pick up where your coding agent left off">
+  <meta property="og:description" content="See what's verified, what's blocked and what to do next. Try the interactive handoff for Codex, Antigravity and DeepSeek Harness.">
+  <meta property="og:url" content="https://makery666.github.io/AgentGraph/">
+  <meta property="og:image" content="https://makery666.github.io/AgentGraph/images/preview.png">
+  <meta property="og:image:alt" content="Tidewatch demo showing how delayed historical replay blocks forecast evaluation">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="./demo.css">
+  <script defer src="./demo.js"></script>
+</head>
+<body>
+  <header>
+    <nav>
+      <a class="brand" href="./"><img src="./mark.svg" width="28" height="28" alt="">AgentGraph</a>
+      <button id="lang" hidden>中文</button>
+      <a href="https://github.com/makerY666/AgentGraph">GitHub
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+      <a href="#install" class="primary" data-zh="安装">Install</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <h1>Pick up where your<br>coding agent left off<span>.</span></h1>
+        <p data-zh="在本地任务图上查看上次验证到哪、哪里卡住、下一步做什么。支持 Codex、Antigravity 和 DeepSeek Harness。">Skip the chat history. See what passed, what is blocked and what to do next in a local graph for Codex, Antigravity or DeepSeek Harness.</p>
+      </div>
+      <svg id="tide" hidden viewBox="0 0 440 200" fill="none" aria-hidden="true" focusable="false">
+        <path stroke="#dcdedb" d="M20 32H420M20 96H420M20 160H420M20 32V160M120 32V160M220 32V160M320 32V160M420 32V160"/>
+        <g id="contours" stroke="currentColor"></g>
+        <path stroke="currentColor" stroke-dasharray="3 4" d="M277 28V160"/>
+        <circle cx="277" cy="52" r="6" stroke="currentColor" stroke-width="2" fill="white"/>
+        <g text-anchor="middle" fill="#626262">
+          <text x="20" y="184">00:00</text><text x="120" y="184">06:00</text>
+          <text x="220" y="184">12:00</text><text x="320" y="184">18:00</text><text x="420" y="184">24:00</text>
+          <text fill="currentColor" x="277" y="18">+2.46 m</text>
+        </g>
+      </svg>
+    </section>
+    <section id="demo" aria-labelledby="project" hidden>
+      <div class="toolbar">
+        <h2 id="project">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M2 6q2.5-3 5 0t5 0 5 0 5 0M2 12q2.5-3 5 0t5 0 5 0M2 18q2.5-3 5 0t5 0 5 0 5 0"/></svg>
+          <span data-zh="潮汐 · 海岸预报">Tidewatch</span>
+        </h2>
+        <span class="sim" data-zh="试一试 · 模拟数据">Try it · Simulated data</span>
+        <div class="counter"><span id="progress"></span><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+        <button id="reset">
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
+          <span data-zh="重置">Reset</span>
+        </button>
+      </div>
+      <div class="canvas">
+        <div id="graph">
+          <svg id="edges" aria-hidden="true"><path/><path/><path/><path/></svg>
+          <button class="node" data-task="1"></button>
+          <button class="node" data-task="2"></button>
+          <button class="node" data-task="3"></button>
+          <button class="node" data-task="4"></button>
+        </div>
+        <div class="detail">
+          <div id="fields" aria-live="polite" aria-atomic="true"></div>
+          <button id="action" class="primary"></button>
+        </div>
+      </div>
+    </section>
+    <noscript><p>Enable JavaScript to try the simulation. 开启 JavaScript 即可体验交互模拟。</p></noscript>
+    <section id="install">
+      <div>
+        <h2 data-zh="安装 AgentGraph">Install AgentGraph</h2>
+        <p data-zh="每个平台独立保存本地任务图。同一平台内的多个会话可以接续同一个项目。">Each host stores its own local graph. Sessions in the same host can share a project.</p>
+        <p data-zh="下载后，请先核对发布页的 SHA-256 校验值。">Check downloaded files against the SHA-256 checksums on the release page.</p>
+        <a href="https://github.com/makerY666/AgentGraph/releases/latest" data-zh="下载与校验文件 ↗">Downloads and checksums ↗</a>
+      </div>
+      <div>
+        <div id="tabs" hidden>
+          <button id="codex" aria-controls="panel-codex">Codex</button>
+          <button id="antigravity" aria-controls="panel-antigravity">Antigravity</button>
+          <button id="deepseek" aria-controls="panel-deepseek">DeepSeek Harness</button>
+        </div>
+        <article id="panel-codex">
+          <h3>Codex Desktop</h3>
+          <p data-zh="准备 Git、Node.js 24+ 和支持插件的 Codex CLI，在终端中运行以下命令。">With Git, Node.js 24+ and a plugin-capable Codex CLI, run these commands in a terminal.</p>
+          <pre><code>codex plugin marketplace add makerY666/AgentGraph
+codex plugin add agentgraph@agentgraph-local</code></pre>
+          <p data-zh="首次使用时，请让 Codex「创建并置顶 AgentGraph 项目进度看板」。">Ask Codex to “Create and pin the AgentGraph project dashboard.”</p>
+          <a href="https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Codex.tar.gz" data-zh="下载 Codex 通用包">Download Codex archive</a>
+        </article>
+        <article id="panel-antigravity">
+          <h3>Antigravity App 2.34+</h3>
+          <p data-zh="解压插件包，在含有 plugin.json 的 agentgraph 目录中使用 Node.js 24+ 运行以下命令。">Extract the archive. In the agentgraph folder containing plugin.json, use Node.js 24+ to run the installer.</p>
+          <pre><code>node install.mjs</code></pre>
+          <p data-zh="从插件列表或侧面板打开 AgentGraph。更新后请重启插件 MCP 服务。">Open AgentGraph from Plugins or the side pane. Restart the plugin MCP server after updates.</p>
+          <a href="https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Antigravity.tar.gz" data-zh="下载 Antigravity 插件">Download Antigravity archive</a>
+        </article>
+        <article id="panel-deepseek">
+          <h3>DeepSeek Harness 0.3</h3>
+          <p data-zh="桌面版打开「插件 → 添加插件旁的下拉菜单 → 安装第三方插件」，粘贴下载的 .tgz 文件完整路径，安装并启用。">In Desktop, open Plugins → Add plugin dropdown → Install third-party plugin. Paste the full path to the downloaded .tgz file, install and enable it.</p>
+          <p data-zh="如需使用 Web 版，请在下载目录中单独安装，然后重新加载 Web 配置。">For Web, install separately from the download directory and reload the Web profile.</p>
+          <pre><code>dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz</code></pre>
+          <a href="https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz" data-zh="下载 DeepSeek 组合包">Download DeepSeek bundle</a>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <a id="guide" href="https://github.com/makerY666/AgentGraph/blob/main/docs/english.md" data-zh="使用指南">Quick start</a>
+    <a href="https://github.com/makerY666/AgentGraph/blob/main/docs/reference.md" data-zh="命令参考">Reference</a>
+    <a href="https://github.com/makerY666/AgentGraph/blob/main/VALIDATION.md" data-zh="验收记录">Verification</a>
+    <a href="https://github.com/makerY666/AgentGraph" data-zh="GitHub 源码">GitHub</a>
+  </footer>
+</body>
+</html>

@@ -1,6 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agentgraph",
+  "repository": "https://github.com/makerY666/AgentGraph",
+  "license": "MIT",
   "version": "1.5.3",
   "description": "本地任务图谱、项目记忆和跨会话交接",
   "extensions": {

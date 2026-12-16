@@ -58,6 +58,7 @@ copy(src, [
   "README.md",
 ]);
 copy(core, [
+  "LICENSE",
   "graph.mjs",
   "context.mjs",
   "tools.mjs",

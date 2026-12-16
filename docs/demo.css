@@ -1,0 +1,193 @@
+:root {
+  --ink: #262626;
+  --muted: #626262;
+  --sea: #087861;
+  --rust: #ac421c;
+  --line: #dcdedb;
+  --paper: #f8f8f5;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, dl, dd, p { margin: 0 }
+[hidden] { display: none !important }
+main, nav, footer { width: min(1184px, 90%); margin: auto }
+header, .toolbar { border-bottom: 1px solid var(--line) }
+nav, footer, .toolbar, .brand, .counter, #project, .bars, #tabs { display: flex; align-items: center }
+nav { min-height: 76px; gap: 28px }
+nav a, button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  font: 600 14px/1.4 "Segoe UI", "Microsoft YaHei", sans-serif;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms, border-color 150ms;
+}
+a { color: var(--sea); text-underline-offset: 4px }
+a:hover, button:hover { color: var(--sea) }
+:focus-visible { outline: 3px solid var(--sea); outline-offset: 4px }
+.brand { margin-right: auto; font-size: 22px; letter-spacing: -.8px }
+.icon { width: 16px; height: 16px; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 2; fill: none }
+.primary { background: var(--ink); color: white; padding: 0 20px }
+.primary:hover { background: var(--sea); color: white }
+.intro { display: grid; grid-template-columns: 56% 40%; justify-content: space-between; align-items: center; padding: 44px 0 40px }
+h1 { font-size: clamp(44px, 4.6vw, 64px); line-height: 1.04; font-weight: 600; letter-spacing: -.058em }
+:lang(zh-CN) h1 { line-height: 1.15; letter-spacing: -.03em }
+h1 span, #tide, #project svg { color: var(--sea) }
+p { color: var(--muted); margin: 16px 0 }
+.intro p { max-width: 600px; margin: 20px 0 0; font-size: 18px }
+#tide { width: 100%; font: 12px var(--mono) }
+#demo { border: 1px solid #cdd1cc; border-radius: 12px; background: #fff; overflow: hidden }
+.toolbar { padding: 8px 24px; gap: 16px; font-size: 14px; color: var(--muted) }
+#project { color: var(--ink); font-size: 18px; letter-spacing: -.02em; gap: 12px }
+#project svg { width: 24px; height: 24px }
+.sim { border-left: 1px solid var(--line); padding-left: 16px }
+.counter { margin-left: auto; gap: 12px }
+.bars { gap: 4px }
+.bars i { width: 16px; height: 6px; border-radius: 2px; background: var(--line) }
+.bars .filled { background: var(--sea) }
+#reset { padding-left: 8px }
+.canvas { display: grid; grid-template-columns: 1fr 32% }
+#graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 27%);
+  justify-content: space-between;
+  grid-template-rows: 1fr 1fr;
+  gap: 44px 0;
+  padding: 36px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='1' fill='%23dcdedb'/%3E%3C/svg%3E");
+}
+#edges { position: absolute; width: 100%; height: 100%; stroke-width: 2; stroke: #bbc0bb; fill: none }
+#edges .done { stroke: var(--sea) }
+#edges .blocked { stroke: var(--rust); stroke-dasharray: 5 5 }
+.node {
+  position: relative;
+  border: 1px solid #c4c9c5;
+  border-radius: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px;
+  background: white;
+  text-align: left;
+  font-weight: 400;
+  gap: 4px;
+  color: var(--ink);
+  --state: var(--muted);
+}
+.node:first-of-type, .node:last-of-type { grid-row: 1 / 3; align-self: center }
+.node:last-of-type { grid-column: 3 }
+.node[data-task="2"] { align-self: end }
+.node[data-task="3"] { align-self: start }
+.node[data-state=blocked] { --state: var(--rust) }
+.node[data-state=done], .node[data-state=ready] { --state: var(--sea) }
+.node[aria-pressed=true], .node:hover { border-color: var(--state); box-shadow: inset 0 0 0 1px var(--state); color: var(--ink) }
+.node[aria-pressed=true] { background: #f4faf7 }
+.node[data-state=blocked][aria-pressed=true] { background: #fff7f2 }
+.node strong { font-size: 16px; font-weight: 600; letter-spacing: -.02em }
+.code, .node small { font: 12px var(--mono); color: var(--muted) }
+.node small { display: none }
+.status { display: flex; align-items: center; gap: 6px; color: var(--state); margin-top: 4px; font-size: 14px }
+.status::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  font-weight: 700;
+  font-size: 12px;
+}
+[data-state=done] .status::before, [data-state=blocked] .status::before { background: var(--state); border: none; color: white; content: "✓" }
+[data-state=blocked] .status::before { content: "!"; border-radius: 4px }
+[data-state=waiting] .status::before { border-style: dashed }
+.detail { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding: 24px 28px; border-left: 1px solid var(--line) }
+h3 { font-size: 22px; letter-spacing: -.03em; font-weight: 600 }
+dt { color: var(--muted); font-size: 14px; margin: 12px 0 2px }
+dd { font-size: 16px; line-height: 1.4 }
+#action { justify-content: space-between; text-align: left }
+#action span:last-child { font-size: 20px }
+#install { margin: 72px 0; display: grid; grid-template-columns: 36% 56%; justify-content: space-between }
+#install h2 { font-size: 32px; font-weight: 600; letter-spacing: -.04em }
+#tabs { gap: 24px; margin-bottom: 20px; border-bottom: 1px solid var(--line) }
+#tabs button { color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0 }
+#tabs button[aria-selected=true] { border-color: var(--sea); color: var(--sea) }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: white; padding: 12px 16px; border: 1px solid var(--line); border-radius: 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px }
+code { font: 14px/1.6 var(--mono); min-width: 0 }
+.copy { color: var(--sea) }
+footer { border-top: 1px solid var(--line); gap: 24px; flex-wrap: wrap; padding: 24px 0; font-size: 14px }
+footer a, #install a { display: inline-flex; align-items: center; min-height: 44px }
+@media (max-width: 1130px) {
+  #graph { padding: 24px; grid-template-columns: repeat(3, 28%) }
+  .node { padding: 12px }
+  .detail { padding: 20px }
+}
+@media (max-width: 980px) {
+  .canvas, #install { grid-template-columns: 1fr }
+  #install { gap: 24px }
+  .detail { border: none; border-top: 1px solid var(--line) }
+  dl { display: grid; grid-auto-flow: column; grid-template-rows: auto 1fr; grid-auto-columns: 1fr; gap: 4px 20px }
+  .intro p { font-size: 16px }
+  .bars { display: none }
+}
+@media (max-width: 740px) {
+  nav { gap: 12px; min-height: 64px }
+  .brand { font-size: 18px; gap: 4px }
+  .brand img { width: 22px; height: 22px }
+  nav a, nav button, #tabs button { font-size: 13px; gap: 0 }
+  nav .icon { display: none }
+  nav .primary { padding: 0 12px }
+  h1 { font-size: clamp(32px, 8vw, 44px) }
+  #tide, #edges { display: none }
+  .intro { display: block; padding: 32px 0 }
+  .intro p { margin-top: 16px }
+  .toolbar { gap: 0 8px; padding: 8px 16px; flex-wrap: wrap }
+  .sim { padding: 0; border: 0; font-size: 12px }
+  #project { gap: 8px }
+  .counter { width: 60%; margin: 0 }
+  .bars { display: flex }
+  #reset { margin-left: auto }
+  #graph { display: flex; flex-direction: column; gap: 8px; padding: 16px }
+  .node, .node[data-task] { width: 100%; align-self: stretch; display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 8px 12px }
+  .node small { display: block; grid-row: 1; grid-column: 2; text-align: right }
+  .node strong { grid-row: 2; font-size: 14px }
+  .status { grid-row: 2; justify-self: end; margin: 0; font-size: 13px }
+  .detail { padding: 16px; gap: 16px }
+  dl { display: block }
+  dt { margin-top: 8px }
+  dd { font-size: 14px }
+  #install { margin: 44px 0 }
+  #install h2 { font-size: 28px }
+  #tabs, footer { justify-content: space-between; gap: 4px }
+  pre { flex-direction: column; align-items: flex-start; gap: 4px }
+  code { width: 100% }
+}
+@media (max-width: 380px) {
+  nav { gap: 8px }
+  nav .primary { padding: 0 8px }
+  .bars i { width: 8px }
+  .sim { font-size: 12px }
+  .node, .node[data-task] { padding-inline: 8px }
+}
+@media (min-width: 981px) and (max-height: 800px) {
+  .intro { padding: 28px 0 }
+  h1 { font-size: 52px }
+  .intro p { font-size: 16px; margin-top: 12px }
+  #tide { max-height: 196px }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important }
+}

@@ -1,14 +1,24 @@
 # AgentGraph
 
-**在 Codex、Antigravity 和 DeepSeek Harness 里追踪长项目。** 把散落在多个会话里的计划、依赖、阻塞和验收证据放进一张能持续更新的任务图。
+**换了一个对话，还得从头解释项目做到哪了吗？**
 
-Local-first project graphs for coding agents. Track dependencies, review evidence and resume work across sessions. [English quick start](docs/english.md) · [下载插件](https://github.com/makerY666/AgentGraph/releases/latest) · [安装提示词](#复制给你的助手) · [验收记录](VALIDATION.md)
+AgentGraph 把聊天里容易丢掉的三件事留在本地任务图上。**谁在等谁，哪一步已经验收，下一位 Agent 从哪里接手。** 在 Codex、Antigravity 或 DeepSeek Harness 里打开进度，点开任务就能看到上次检查点、阻塞原因和验证记录。
+
+**[免安装体验 · 解除一次阻塞](https://makery666.github.io/AgentGraph/?lang=zh)**　[安装提示词](#复制给你的助手) · [下载插件](https://github.com/makerY666/AgentGraph/releases/latest) · [验收记录](VALIDATION.md)
+
+**Picking up a project in a new chat?** See which tasks are blocked, what passed verification and where to resume. [Interactive demo](https://makery666.github.io/AgentGraph/?lang=en) · [English quick start](docs/english.md)
+
+[![四个任务的模拟演示，从补齐时间戳到解锁预报评估](docs/images/handoff-zh.gif)](https://makery666.github.io/AgentGraph/?lang=zh#demo)
+
+## 代码写完了，为什么还有任务在等？
+
+虚构项目 **潮汐 · 海岸观测平台** 有 4 个阶段、16 个工作包和 64 项交付。数据接入已经完成，历史回放还缺两个站点的时间戳。建模组可以继续做潮位校准，误差评估需要等两个依赖都通过。
+
+在[四项任务的交互演示](https://makery666.github.io/AgentGraph/?lang=zh#demo)里试试补齐时间戳，再完成校准。你会看到误差评估何时解锁。演示在浏览器内运行，只使用虚构数据，刷新即可复原。
+
+下图是插件实际渲染的完整示例，点开可放大查看。
 
 ![虚构的潮汐海岸观测平台，展示四个阶段、任务分支和验收详情](docs/images/coast.png)
-
-## 下一步该做什么
-
-图里是虚构项目 **潮汐 · 海岸观测平台**，用插件实际渲染了 4 个阶段、16 个工作包和 64 项交付。数据接入已经完成，历史回放还缺两个站点的时间戳。建模组可以继续做潮位校准，误差评估需要等两个依赖都通过。
 
 <table><tr><td width="41%"><img src="docs/images/card.png" alt="窄面板里同时显示当前工作、阻塞和可执行任务"></td><td>
 
@@ -122,3 +132,7 @@ node test/overview-browser.mjs
 [命令与数据格式](docs/reference.md) · [验收范围](VALIDATION.md) · [生成虚构示例图](test/demo.mjs) · [反馈问题](https://github.com/makerY666/AgentGraph/issues)
 
 反馈问题时请注明宿主版本、操作系统、复现步骤和预期结果，截图请遮盖真实项目名与个人信息。
+
+## 许可与反馈
+
+AgentGraph 自有代码采用 [MIT 许可](LICENSE)。第三方依赖保留各自的许可声明。涉及敏感数据的问题请按[私下报告说明](SECURITY.md)反馈。

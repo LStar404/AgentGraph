@@ -29,6 +29,7 @@ copy(src, [
   "package.json",
 ]);
 copy(join(root, "plugins/agentgraph"), [
+  "LICENSE",
   "assets/icon.svg",
   "graph.mjs",
   "context.mjs",

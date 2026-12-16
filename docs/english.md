@@ -1,8 +1,14 @@
 # AgentGraph
 
-Track the current task, blockers, dependencies, and acceptance evidence across long coding sessions. Each host gets a separate local SQLite database. The same project directory can have independent plans in Codex, Antigravity and DeepSeek Harness.
+**Start a new chat without rebuilding the project plan from memory.** See which tasks can run, which tests passed and what the last agent left unfinished. Each host keeps its own local SQLite database. Chats in the same host can pick up the same project without mixing it with work from another host.
 
-![A fictional coastal observation project with four stages and 64 deliverables](images/coast.png)
+[Try the interactive handoff](https://makery666.github.io/AgentGraph/?lang=en) · [MIT license](../LICENSE) · [Report a problem privately](../SECURITY.md)
+
+Restore two missing timestamps, run a calibration and see what unlocks. The demo uses fictional data and resets on refresh. In the plugin, progress reflects checkpoints written by you or an agent. A commit alone never marks a task complete.
+
+[![Four fictional tasks show how restoring the replay and calibrating tides unlocks evaluation](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
+
+[See the full 64-deliverable example rendered by the plugin](images/coast.png)
 
 ## Quick start
 

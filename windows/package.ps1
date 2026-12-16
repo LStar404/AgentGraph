@@ -20,6 +20,7 @@ foreach ($dep in 'lucide-react','react','react-dom','scheduler'){
     Copy-Item -LiteralPath "node_modules\$dep\LICENSE" -Destination "$app\licenses\$dep.txt"
 }
 Copy-Item -LiteralPath 'windows\使用说明.txt' -Destination $folder
+Copy-Item -LiteralPath 'LICENSE' -Destination $folder
 foreach ($pair in @(@('一键接入 Codex','install'),@('开启 AgentGraph','on'),@('关闭 AgentGraph','off'),@('移除 AgentGraph','uninstall'))) {
     $lines = @('@echo off','setlocal DisableDelayedExpansion','chcp 65001 >nul','pushd "%~dp0plugin" || exit /b 1',
         'set "runtime=node.exe"','if exist "%~dp0plugin\node.exe" set "runtime=%~dp0plugin\node.exe"',
