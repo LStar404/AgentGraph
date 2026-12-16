@@ -13,6 +13,7 @@ const files = [
   "README.md",
   "VALIDATION.md",
   "docs/english.md",
+  "docs/japanese.md",
   "docs/reference.md",
   "docs/images/coast.png",
   "docs/images/card.png",

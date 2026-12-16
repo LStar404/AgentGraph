@@ -1,38 +1,93 @@
-# AgentGraph
+<p align="center">
+  <img src="../plugins/agentgraph/assets/icon.svg" width="64" height="64" alt="">
+</p>
+<h1 align="center">AgentGraph</h1>
+<p align="center"><strong>Track delivery in Codex, Antigravity and DeepSeek Harness</strong></p>
+<p align="center">
+  <a href="../README.md">简体中文</a> · <strong>English</strong> · <a href="japanese.md">日本語</a>
+</p>
+<p align="center">
+  <a href="https://makery666.github.io/AgentGraph/?lang=en#demo">Live demo</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://github.com/makerY666/AgentGraph/releases/latest">Downloads</a> ·
+  <a href="../VALIDATION.md">Test coverage</a> ·
+  <a href="../LICENSE">MIT</a>
+</p>
 
-**Three new commits. Zero new deliverables. Did the agent miss an update, or is a test still blocked?**
+**Three new commits. Zero new deliverables.** Did the agent forget to update the plan, or is a test still blocked? AgentGraph puts dependencies, completion evidence and delivery counts in a local task graph so you can decide what needs attention.
 
-AgentGraph gives you a local task graph in Codex, Antigravity and DeepSeek Harness. Follow a blocked milestone back to the missing input. Inspect the evidence on each completed task. Count the leaf deliverables once, even when a phase and all its subtasks are marked done.
-
-The Codex overview flags repository activity newer than the last task update. That is a reason to check the record. It never turns a commit into a passed test. Other hosts have their own task stores and do not receive this Git signal.
-
-For a single fix with no dependent work, the host’s built-in plan may be all you need.
-
-[Try the dependency demo](https://makery666.github.io/AgentGraph/?lang=en) · [MIT license](../LICENSE) · [Report a problem privately](../SECURITY.md)
-
-Click **Simulate commit** and watch the warning appear while the count stays put. Restore the missing timestamps and complete calibration to see when evaluation unlocks. The demo uses fictional data and resets on refresh. In the plugin, progress reflects checkpoints written by you or an agent.
-
-[![Four fictional tasks show how restoring the replay and calibrating tides unlocks evaluation](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
-
-[See the full 64-deliverable example rendered by the plugin](images/coast.png)
+[![Simulating a commit leaves the count unchanged. Restoring the replay and calibrating tides unlocks evaluation.](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
 
 ## Quick start
 
-Download the matching [release](https://github.com/makerY666/AgentGraph/releases/latest) and compare its SHA-256 before installation. Prebuilt views are included. For the portable installers, use Node.js 24 or later.
+Choose one host. Download the package below and verify it against its matching `.sha256` file on the [release page](https://github.com/makerY666/AgentGraph/releases/latest). Each package includes the built interface. Each host keeps a separate local graph, even for the same workspace.
 
-**Codex Desktop** with Git and a plugin-capable Codex CLI
+| Host | Download | Where to open it |
+| :--- | :--- | :--- |
+| Codex Desktop | [Portable archive](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Codex.tar.gz) | Open the pinned dashboard conversation and choose a project. |
+| Antigravity 2.34+ | [Plugin archive](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Antigravity.tar.gz) | Open the side panel or expand a progress card in chat. |
+| DeepSeek Harness 0.3 | [Plugin bundle](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz) | Use the sidebar or click below the composer in an existing project chat. |
+
+<details>
+<summary><strong>Codex · Install and pin the dashboard</strong></summary>
+
+With Git, Node.js 24+ and a plugin-capable Codex CLI, run the following commands.
 
 ```sh
 codex plugin marketplace add makerY666/AgentGraph
 codex plugin add agentgraph@agentgraph-local
 ```
 
-Ask Codex once to “Create and pin the AgentGraph project dashboard.” Open that pinned conversation, then select a project. The link inside the conversation reopens the live panel. Pinning requires the desktop conversation tools.
+Alternatively, extract the portable archive including the hidden `.agents` folder, run `node install.mjs` at the root and keep the folder in place. Use only one installation method.
 
-**Antigravity App 2.34+** — extract `AgentGraph-Antigravity.tar.gz`, then run `node install.mjs` inside the extracted agentgraph folder. Open AgentGraph from Plugins or the side pane. Progress cards are inline in chat. Restart the plugin MCP server after an update.
+In Codex Desktop, ask once to “Create and pin the AgentGraph project dashboard.” Use the link in that conversation to reopen the panel. Pinning requires the desktop conversation tools.
 
-**DeepSeek Harness** — open Plugins → Add plugin dropdown → Install third-party plugin. Paste the full local path to `AgentGraph-DeepSeek.tgz`, install and enable it. If 1.5.3 shows an empty object, uninstall the old plugin first and install 1.5.4. Toggle `dsh-agentgraph` in Installed Plugins. Conversations sharing a workspace share one graph. Blank drafts may have no progress indicator. For Web, run `dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz` for the Web profile. Open the sidebar panel or click the progress indicator below an existing conversation's composer.
+</details>
 
-Ask the assistant to “Initialize AgentGraph from the project plan, reuse existing task IDs, and record checkpoints, blockers and verified results as work progresses.” You can edit tasks directly. An agent needs the tools loaded in its session to write updates. Repository changes are separate signals in the Codex overview and never constitute completion evidence on their own.
+<details>
+<summary><strong>Antigravity · Install the desktop plugin</strong></summary>
 
-Disable AgentGraph in the host to stop its updates. Closing a tab only hides the view. Databases and exports are local plaintext. Model-visible tool output is subject to the host's data handling. Keep secrets out of the graph. See [verification notes](../VALIDATION.md) for tested surfaces and limitations.
+Extract the archive. With Node.js 24+, run `node install.mjs` in the folder containing `plugin.json`. Restart the plugin MCP server if needed. The side panel stays visible as you scroll. Cards move with chat messages. The CLI and IDE offer text tools only.
+
+</details>
+
+<details>
+<summary><strong>DeepSeek Harness · Desktop and Web</strong></summary>
+
+Open **Plugins → Add plugin → Install third-party plugin** in the desktop app. Paste the full local path to the downloaded `.tgz` file, install and enable it. If version 1.5.3 showed an empty object, remove the old plugin before installing 1.5.4. Blank drafts may have no progress indicator.
+
+For the separate Web profile, run this command in your downloads folder.
+
+```sh
+dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
+```
+
+</details>
+
+### Create your first graph
+
+Send this to your assistant in a project conversation, or add tasks directly in the panel.
+
+```text
+Use AgentGraph to map the project plan. Reuse existing task IDs. Identify work that can run in parallel and tasks that must wait. Record test evidence, blockers and next steps at each milestone.
+```
+
+## Trace a blocked delivery
+
+In the [interactive demo](https://makery666.github.io/AgentGraph/?lang=en#demo), click **Simulate commit**. The count stays at **1/4**. Calibrate the tide stations first, then open forecast evaluation. It still needs a historical replay because two stations lack timestamps. Restore them to unlock evaluation.
+
+[View the full fictional project with 64 deliverables (Chinese interface)](images/coast.png)
+
+- **Counting.** Each active or completed leaf deliverable counts once. Parent phases, cancelled tasks and archived planning work stay out of the total.
+- **Evidence.** Open a completed task to inspect the recorded test result or commit. You decide whether the evidence meets the acceptance criteria.
+- **Conflicting edits.** A stale edit cannot overwrite a newer version. Inspect the history or reopen a task when needed.
+
+## Updates and privacy
+
+The dashboard checks for task writes about every two seconds. Existing conversations may need a fresh session to load the tools. Only the Codex overview compares repository activity with the last task update. An unrelated edit can trigger a reminder. A commit never closes a task automatically.
+
+Closing a panel hides it. Disable the entire plugin in the host’s plugin manager to stop updates. Re-enabling restores your records. DeepSeek Harness lists the plugin as `dsh-agentgraph`.
+
+Local SQLite files and exports contain plaintext. Model-visible tool results follow the host’s data handling rules. Keep secrets out of the graph.
+
+[Report an issue](https://github.com/makerY666/AgentGraph/issues) · [Report a sensitive problem privately](../SECURITY.md) · [MIT license](../LICENSE)
