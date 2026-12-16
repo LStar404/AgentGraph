@@ -3,7 +3,7 @@
   "name": "agentgraph",
   "repository": "https://github.com/makerY666/AgentGraph",
   "license": "MIT",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "description": "在 Codex 桌面端和 CLI 追踪交付、阻塞依赖和验收证据",
   "extensions": {
     "com.openai": {

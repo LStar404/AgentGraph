@@ -57,7 +57,7 @@ Extract the archive. With Node.js 24+, run `node install.mjs` in the folder cont
 <details>
 <summary><strong>DeepSeek Harness · Desktop and Web</strong></summary>
 
-Open **Plugins → Add plugin → Install third-party plugin** in the desktop app. Paste the full local path to the downloaded `.tgz` file, install and enable it. If version 1.5.3 showed an empty object, remove the old plugin before installing 1.5.5. Blank drafts may have no progress indicator.
+Open **Plugins → Add plugin → Install third-party plugin** in the desktop app. Paste the full local path to the downloaded `.tgz` file, install and enable it. If version 1.5.3 showed an empty object, remove the old plugin before installing 1.5.6. Blank drafts may have no progress indicator.
 
 For the separate Web profile, run this command in your downloads folder.
 
@@ -120,7 +120,9 @@ Follow the two arrows into B4. Even if calibration finishes today, the replay st
 
 ## Updates and privacy
 
-The dashboard checks for task writes about every two seconds. Existing conversations may need a fresh session to load the tools. Only the Codex overview compares repository activity with the last task update. An unrelated edit can trigger a reminder. A commit never closes a task automatically.
+The dashboard checks for task writes about every two seconds. The Codex overview and project view flag commits or tracked edits newer than the last task update. The comparison uses the latest 100 commits. An unrelated edit can trigger a reminder. A commit never closes a task automatically.
+
+Long sessions can lose track of a checkpoint after a handoff. Review the optional [Codex hooks](https://learn.chatgpt.com/docs/hooks) to enable reminders during tool use. After about 150 seconds without a checkpoint, the plugin can prompt that session to report progress. Child updates count separately. Delivery depends on the host and the assistant. No scheduled model calls are added. If an older conversation has neither the tools nor the hooks, reopen it or record a checkpoint manually.
 
 Closing a panel hides it. Disable the entire plugin in the host’s plugin manager to stop updates. Re-enabling restores your records. DeepSeek Harness lists the plugin as `dsh-agentgraph`.
 

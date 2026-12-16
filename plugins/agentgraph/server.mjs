@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { resolve, isAbsolute, join, relative, sep } from "node:path";
 import { stat } from "node:fs/promises";
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import {
   open,
   home,
@@ -23,6 +23,22 @@ import {
 import { pathToFileURL } from "node:url";
 export const port = Number(process.env.AGENTGRAPH_PORT || 47321);
 export const origin = "http://127.0.0.1:" + port;
+// The managed install keeps a stable path. Retire its old HTTP listener
+// on upgrade, without terminating the MCP transport of an active turn.
+const manifest = new URL("./.codex-plugin/plugin.json", import.meta.url);
+function installedRelease() {
+  try {
+    return JSON.parse(readFileSync(manifest, "utf8")).version;
+  } catch {
+    return "";
+  }
+}
+const release = existsSync(manifest) ? installedRelease() : "";
+export function superseded() {
+  if (!release) return false;
+  const current = installedRelease();
+  return !!current && current !== release;
+}
 export const storeId = createHash("sha256")
   .update(resolve(home))
   .digest("hex")
@@ -30,8 +46,8 @@ export const storeId = createHash("sha256")
 
 // Check only registered local folders. Never use commit text or a file
 // timestamp as evidence that a task passed acceptance.
-async function repositorySignals(db, cache) {
-  const all = projects(db);
+async function repositorySignals(db, cache, only) {
+  const all = only ? [project(db, only)].filter(Boolean) : projects(db);
   const work = all.filter(
     (p) => isAbsolute(p.path) && !/^[/\\]{2}/.test(p.path),
   );
@@ -60,7 +76,11 @@ async function repositorySignals(db, cache) {
         progressAt: progress ? new Date(progress).toISOString() : "",
       };
       if (files[5]) {
-        if (prev?.scanned && Date.now() - prev.scanned < 12000) {
+        if (
+          prev?.key === key &&
+          prev.scanned &&
+          Date.now() - prev.scanned < 12000
+        ) {
           entry.changed = prev.changed;
           entry.edited = prev.edited;
           entry.scanned = prev.scanned;
@@ -96,9 +116,15 @@ async function repositorySignals(db, cache) {
           }
           entry.edited = edited ? new Date(edited).toISOString() : "";
         }
-        if (prev?.key === key && prev.commit) {
+        if (
+          prev?.key === key &&
+          prev.commit &&
+          Date.now() - prev.checked < 30000
+        ) {
           entry.commit = prev.commit;
           entry.committed = prev.committed;
+          entry.timestamps = prev.timestamps;
+          entry.checked = prev.checked;
         } else {
           const raw = await new Promise((resolve) =>
             execFile(
@@ -107,16 +133,21 @@ async function repositorySignals(db, cache) {
                 "-C",
                 path,
                 "log",
-                "-1",
+                "-100",
                 "--no-show-signature",
                 "--format=%H %ct",
               ],
-              { windowsHide: true, timeout: 1200, maxBuffer: 1024 },
+              { windowsHide: true, timeout: 1200, maxBuffer: 16384 },
               (err, out) => resolve(err ? "" : out.trim()),
             ),
           );
-          const match = /^([a-f0-9]{40,64}) (\d{1,11})$/.exec(raw);
+          const commits = Array.from(
+            raw.matchAll(/^([a-f0-9]{40,64}) (\d{1,11})\r?$/gm),
+          );
+          const match = commits[0];
           if (match) {
+            entry.checked = Date.now();
+            entry.timestamps = commits.map((m) => Number(m[2]) * 1000);
             entry.commit = match[1].slice(0, 8);
             entry.committed = new Date(Number(match[2]) * 1000).toISOString();
           }
@@ -127,6 +158,22 @@ async function repositorySignals(db, cache) {
   }
   await Promise.all([worker(), worker(), worker()]);
   requireEnabled();
+}
+function signalsFor(p, signals) {
+  const {
+    committed,
+    commit,
+    progressAt,
+    changed,
+    edited,
+    timestamps = [],
+  } = signals.get(p.id) || {};
+  const since = Date.parse(p.updated) || 0;
+  const newer = since ? timestamps.filter((t) => t > since).length : 0;
+  const pending =
+    !!newer ||
+    [committed, progressAt, edited].some((t) => Date.parse(t) > since);
+  return { committed, commit, progressAt, changed, edited, newer, pending };
 }
 const html =
   '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgentGraph · 项目进度</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body style="margin:0"><div id="root"></div><script src="/app.js"></script></body></html>';
@@ -144,6 +191,7 @@ export function overview(db, cache = new Map()) {
         const cached = cache.get(id);
         if (
           cached &&
+          !cached.summary.awaiting &&
           cached.revision === revision &&
           cached.summary.name === name
         )
@@ -167,7 +215,9 @@ export function overview(db, cache = new Map()) {
         };
         const pending = roots.slice();
         let updated = "";
-        for (const t of tasks) if (t.updated > updated) updated = t.updated;
+        for (const t of tasks)
+          if (Date.parse(t.updated) > (Date.parse(updated) || 0))
+            updated = t.updated;
         while (pending.length) {
           const t = pending.pop();
           if (t.status === "cancelled" || t.status === "done") continue;
@@ -192,9 +242,20 @@ export function overview(db, cache = new Map()) {
         const count = (s) => candidates.filter((t) => t.status === s).length;
         const sum = (field) => roots.reduce((n, t) => n + t[field], 0);
         const focus = candidates[0];
-        const activity = rows(db, id, "agents").sort(
+        const agents = rows(db, id, "agents").sort(
           (a, b) => Date.parse(b.last) - Date.parse(a.last),
-        )[0];
+        );
+        const activity = agents[0];
+        const awaiting = agents.some(
+          (a) =>
+            a.role === "main" &&
+            a.event === "PostToolUse" &&
+            Date.now() - Date.parse(a.last) < 180000 &&
+            a.lastHint &&
+            (!a.lastWrite ||
+              Date.parse(a.lastWrite) < Date.parse(a.lastHint)) &&
+            a.checkpointDue,
+        );
         const summary = {
           id,
           name,
@@ -213,6 +274,7 @@ export function overview(db, cache = new Map()) {
           ).slice(0, 145),
           lastActivity: activity?.last || "",
           event: activity?.event || "",
+          awaiting,
           updated,
         };
         cache.set(id, { revision, summary });
@@ -307,7 +369,13 @@ export function serve(db) {
           path === "/app.js" ? "text/javascript" : "text/css",
         );
       if (path === "/health")
-        return send({ name: "AgentGraph", version: 3, storeId });
+        return send({
+          name: "AgentGraph",
+          version: 3,
+          storeId,
+          release,
+          upgrading: superseded(),
+        });
       if (path === "/api/projects") return send(projects(db));
       if (path === "/api/overview") {
         reading ??= repositorySignals(db, signals).finally(() => {
@@ -316,11 +384,23 @@ export function serve(db) {
         await reading;
         requireEnabled();
         return send(
-          overview(db, summaryCache).map((p) => {
-            const { committed, commit, progressAt, changed, edited } =
-              signals.get(p.id) || {};
-            return { ...p, committed, commit, progressAt, changed, edited };
-          }),
+          overview(db, summaryCache).map((p) => ({
+            ...p,
+            ...signalsFor(p, signals),
+          })),
+        );
+      }
+      if (path === "/api/activity" && id) {
+        await repositorySignals(db, signals, id);
+        const p = overview(db, summaryCache).find((p) => p.id === id);
+        return send(
+          p
+            ? {
+                ...signalsFor(p, signals),
+                updated: p.updated,
+                awaiting: p.awaiting,
+              }
+            : null,
         );
       }
       if (path === "/api/revision")
@@ -352,7 +432,7 @@ export function serve(db) {
     if (disabled()) {
       http.close();
       http.closeAllConnections();
-    }
+    } else if (superseded()) http.close();
   }, 750).unref();
   const clear = () => clearInterval(checkSwitch);
   http.once("close", clear);

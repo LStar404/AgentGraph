@@ -89,11 +89,17 @@ try {
     !(await page.locator("body").innerText()).includes("Private fixture text"),
   );
   await page.getByText("交付 0 / 1").waitFor();
+  const detail = await browser.newPage();
+  detail.setDefaultTimeout(12000);
+  await detail.goto(host + "/?id=" + main.id);
+  await detail.locator(".sync-note").waitFor();
   update(db, main.id, [
     { id: "task", version: 1, checkpoint: "阶段成果已核对" },
   ]);
   await page.getByText("阶段成果已核对").waitFor();
   await page.getByText("仓库有新进展，任务待核对").waitFor({ state: "hidden" });
+  await detail.locator(".sync-note").waitFor({ state: "hidden" });
+  await detail.close();
   update(db, main.id, [
     { id: "task", version: 2, state: "done", evidence: "test" },
   ]);

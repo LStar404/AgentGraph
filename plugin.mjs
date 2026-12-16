@@ -57,6 +57,7 @@ function pack() {
     "server.mjs",
     "launch.mjs",
     "context.mjs",
+    "session.mjs",
     "mcp.mjs",
     "tools.mjs",
     "dist/app.js",

@@ -318,6 +318,10 @@ test("a legacy session can change Git without advancing accepted work", async (t
   git("init", "-q");
   const { id } = init(db, path, "老会话");
   update(db, id, [{ id: "work", title: "开发", state: "active" }]);
+  // Git stores seconds. Move the fixture task back to avoid rounding races.
+  db.prepare(
+    "UPDATE tasks SET data=json_set(data,'$.updated','2020-01-01T00:00:00Z') WHERE p=?",
+  ).run(id);
   const file = join(path, "unpublished file.txt");
   writeFileSync(file, "initial");
   git("add", ".");
@@ -332,6 +336,17 @@ test("a legacy session can change Git without advancing accepted work", async (t
     "private commit text",
   );
   writeFileSync(file, "private working copy");
+  git(
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=test@example.org",
+    "commit",
+    "--allow-empty",
+    "--no-gpg-sign",
+    "-qm",
+    "private second",
+  );
   writeFileSync(join(path, "untracked.txt"), "not counted");
   const server = serve(db);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -343,6 +358,15 @@ test("a legacy session can change Git without advancing accepted work", async (t
     return (await res.json()).find((p) => p.id === id);
   };
   const before = await overview();
+  assert.equal(before.newer, 2);
+  const signal = await (
+    await fetch(
+      "http://127.0.0.1:" + server.address().port + "/api/activity?id=" + id,
+    )
+  ).json();
+  assert.equal(signal.pending, true);
+  assert.equal(signal.newer, 2);
+  assert.doesNotMatch(JSON.stringify(signal), /private|unpublished/);
   assert.equal(before.commit, git("rev-parse", "HEAD").slice(0, 8));
   assert.equal(before.changed, 1);
   assert.ok(before.edited);
@@ -355,6 +379,7 @@ test("a legacy session can change Git without advancing accepted work", async (t
     { id: "work", version: 1, state: "done", evidence: "checked" },
   ]);
   assert.equal((await overview()).done, 1);
+  assert.equal((await overview()).newer, 0);
 });
 test("1000-node staged graph and bounded reads", () => {
   const { id, put, state } = fixture();

@@ -112,6 +112,7 @@ if (install) {
     "graph.mjs",
     "hook.mjs",
     "context.mjs",
+    "session.mjs",
     "launch.mjs",
     "progress.mjs",
     "terminal.mjs",

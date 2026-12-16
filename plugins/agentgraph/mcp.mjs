@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { open, token, identify, disabled, requireEnabled } from "./graph.mjs";
 import { call } from "./context.mjs";
 import { dashboard, projectURL, healthy } from "./launch.mjs";
-import { port, serve } from "./server.mjs";
+import { port, serve, superseded } from "./server.mjs";
 let db;
 // Only the Codex stdio entry point offers the in-terminal view.
 const readTool = tools.find((tool) => tool.name === "graph_read");
@@ -24,7 +24,7 @@ async function handle(method, p) {
         ].includes(p.protocolVersion)
           ? p.protocolVersion
           : "2025-06-18",
-        serverInfo: { name: "agentgraph", version: "1.5.5" },
+        serverInfo: { name: "agentgraph", version: "1.5.6" },
         capabilities: { tools: {} },
       };
     case "ping":
@@ -84,7 +84,13 @@ let panel,
   retry,
   closing = false;
 function hostPanel() {
-  if (closing || panel || process.env.AGENTGRAPH_PREVIEW !== "1") return;
+  if (
+    closing ||
+    panel ||
+    process.env.AGENTGRAPH_PREVIEW !== "1" ||
+    superseded()
+  )
+    return;
   // An already connected client can survive a long disable/enable cycle.
   if (disabled()) {
     retry = setTimeout(hostPanel, 1000).unref();

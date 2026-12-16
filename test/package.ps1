@@ -41,7 +41,7 @@ if ($server.cwd -ne $stable -or $server.args[0] -ne (Join-Path $stable 'mcp.mjs'
     throw 'MCP launch still depends on a versioned cache'
 }
 function Assert-AgentGraphReconnect([bool]$enabled) {
-    $call=@{name='graph_update';arguments=@{path=$app;changes=@(@{id='reconnect';title='Reconnect fixture'})}}
+    $call=@{name='graph_update';arguments=@{path=$app;changes=@(@{id=('reconnect-'+[guid]::NewGuid().ToString('N'));title='Reconnect fixture'})}}
     $requests=@(
         @{id=1;method='initialize';params=@{protocolVersion='2025-06-18'}}
         @{id=2;method='tools/list';params=@{}}
@@ -81,7 +81,12 @@ Assert-AgentGraphReconnect $false
 Invoke-AgentGraphCheck (Join-Path $app '开启 AgentGraph.cmd')
 Assert-AgentGraphState $true
 Assert-AgentGraphReconnect $true
+$metadata.version='999.0.1'
+$metadata | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $manifest -Encoding utf8NoBOM
 Invoke-AgentGraphCheck (Join-Path $app '一键接入 Codex.cmd')
+Assert-AgentGraphState $true
+if ((Invoke-RestMethod "http://127.0.0.1:$env:AGENTGRAPH_PORT/health").release -ne '999.0.1') {throw 'Stale preview after live upgrade'}
+Assert-AgentGraphReconnect $true
 Invoke-AgentGraphCheck (Join-Path $env:AGENTGRAPH_HOME '关闭 AgentGraph.cmd')
 Assert-AgentGraphState $false
 Invoke-AgentGraphCheck (Join-Path $env:AGENTGRAPH_HOME '开启 AgentGraph.cmd')

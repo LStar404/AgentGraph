@@ -40,6 +40,7 @@ import { Monitor } from "./monitor";
 import { Theme, NewProject } from "./project";
 import {
   BackToOverview,
+  Activity,
   Overview,
   overviewEntry,
   showOverview,
@@ -511,6 +512,7 @@ function Workspace({
                 </button>
               )}
             </div>
+            {!host && <Activity key={project.id} id={project.id} />}
             <div className={"track" + (view === 2 ? " critical" : "")}>
               {matches ? (
                 <>

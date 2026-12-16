@@ -73,7 +73,7 @@ export function apply(ctx) {
           input.changes = JSON.parse(args.changes);
           if (!Array.isArray(input.changes)) throw Error("任务应为数组");
         }
-        return JSON.stringify(call(db, input));
+        return JSON.stringify(call(db, input, "dsh"));
       },
     }),
   );

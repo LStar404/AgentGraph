@@ -35,6 +35,64 @@ export interface Summary {
   edited?: string;
   progressAt?: string;
   event?: string;
+  pending?: boolean;
+  newer?: number;
+  awaiting?: boolean;
+}
+
+function Pending({ p }: { p: Summary }) {
+  const since = Date.parse(p.updated) || 0;
+  const pending =
+    p.pending ??
+    [p.edited, p.progressAt, p.committed].some(
+      (t) => t && Date.parse(t) > since,
+    );
+  if (!pending && !p.awaiting) return null;
+  return (
+    <b className="pending-sync" title="仅提示本地活动。交付数以任务验收为准。">
+      {pending
+        ? p.newer
+          ? "任务更新后有 " +
+            p.newer +
+            (p.newer === 100 ? "+" : "") +
+            " 次提交，待核对"
+          : "仓库有新进展，任务待核对"
+        : "有主会话待回报进度"}
+    </b>
+  );
+}
+export function Activity({ id }: { id: string }) {
+  const [p, set] = useState<Summary | null>(null);
+  useEffect(() => {
+    let disposed = false,
+      busy = false;
+    const poll = async () => {
+      if (disposed || busy || document.hidden) return;
+      busy = true;
+      try {
+        const result = await api("activity?id=" + encodeURIComponent(id));
+        if (!disposed) set(result);
+      } catch {
+        if (!disposed) set(null);
+      } finally {
+        busy = false;
+      }
+    };
+    void poll();
+    const timer = setInterval(poll, 4500);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [id]);
+  return p && (p.pending || p.awaiting) ? (
+    <div className="sync-note" role="status">
+      <Pending p={p} />
+      {p.updated && <span>任务更新 {date(p.updated)}</span>}
+    </div>
+  ) : null;
 }
 
 export function BackToOverview() {
@@ -107,7 +165,7 @@ function ProjectLink({ project: p }: { project: Summary }) {
         )}
       </span>
       {p.checkpoint && <span className="overview-detail">{p.checkpoint}</span>}
-      {(p.committed || p.progressAt || !!p.changed) && (
+      {(p.committed || p.progressAt || !!p.changed || p.awaiting) && (
         <span className="overview-meta">
           {!!p.changed && (
             <span>
@@ -123,11 +181,7 @@ function ProjectLink({ project: p }: { project: Summary }) {
           {p.progressAt && (
             <time dateTime={p.progressAt}>进度文档 {date(p.progressAt)}</time>
           )}
-          {((p.edited || "") > p.updated ||
-            (p.committed || "") > p.updated ||
-            (p.progressAt || "") > p.updated) && (
-            <b className="pending-sync">仓库有新进展，任务待核对</b>
-          )}
+          <Pending p={p} />
         </span>
       )}
       {(p.blocked > 0 || updated || p.lastActivity) && (

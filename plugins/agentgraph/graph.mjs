@@ -39,8 +39,9 @@ const settings = join(
   "config.toml",
 );
 let settingsStamp,
+  configured = false,
   settingOff = false;
-export function disabled() {
+export function disabled(requireInstall = false) {
   if (existsSync(disabledFile)) return true;
   // Each host manages its own plugin lifetime.
   if (platform !== "codex") return false;
@@ -50,7 +51,7 @@ export function disabled() {
     const stat = statSync(settings, { throwIfNoEntry: false, bigint: true });
     if (!stat) {
       settingsStamp = undefined;
-      return installed;
+      return installed || requireInstall;
     }
     const stamp = [stat.ino, stat.mtimeNs, stat.size].join(":");
     if (settingsStamp !== stamp) {
@@ -62,12 +63,16 @@ export function disabled() {
             s,
           ),
         );
+      configured = Boolean(
+        section &&
+        /^[ \t]*enabled[ \t]*=[ \t]*true[ \t]*(?:#.*)?\r?$/m.test(section),
+      );
       settingOff = section
         ? /^[ \t]*enabled[ \t]*=[ \t]*false[ \t]*(?:#.*)?\r?$/m.test(section)
         : installed;
       settingsStamp = stamp;
     }
-    return settingOff;
+    return settingOff || ((installed || requireInstall) && !configured);
   } catch {
     return true;
   }
@@ -545,13 +550,13 @@ export function update(db, p, changes, actor = "user", identity) {
     }
     const calculated = [...map.values()].map((t) => ({ ...t }));
     derive(calculated);
+    let receipt;
     for (let r of calculated) {
       let d = dirty.get(r.id);
       if (d?.t.state === "done" && d.old?.state !== "done")
         check(r.status === "done", "子任务或依赖尚未完成 " + r.id);
       if (!d) continue;
       const { t, old, c } = d;
-      put.run(p, t.id, JSON.stringify(t));
       const delta = Object.fromEntries(
         Object.keys(t)
           .filter(
@@ -561,12 +566,22 @@ export function update(db, p, changes, actor = "user", identity) {
           )
           .map((k) => [k, t[k]]),
       );
-      log.run(
+      // Retries with identical fields are not progress. Do not move the
+      // task clock or consume a version for an unchanged patch.
+      if (!Object.keys(delta).length) {
+        map.set(t.id, old);
+        continue;
+      }
+      put.run(p, t.id, JSON.stringify(t));
+      const entry = log.run(
         p,
         t.id,
         JSON.stringify({
           at,
           actor,
+          ...(identity?.session && { session: identity.session }),
+          ...(identity?.parent && { parentAgent: identity.parent }),
+          ...(identity?.channel && { channel: identity.channel }),
           task: t.id,
           title: t.title,
           reason: String(c.reason || (old ? "更新任务" : "新增任务")),
@@ -576,10 +591,26 @@ export function update(db, p, changes, actor = "user", identity) {
             Object.fromEntries(Object.keys(delta).map((k) => [k, old[k]])),
         }),
       );
+      receipt = { seq: Number(entry.lastInsertRowid), at };
     }
-    if (identity) presence(db, p, identity, "更新任务");
-    else
+    const result = { ids, versions: ids.map((id) => map.get(id).version) };
+    if (!receipt) return result;
+    if (identity) {
+      presence(db, p, { ...identity, lastWrite: at }, "更新任务");
+      // A named agent may write under an alias. Keep the hook's session
+      // clock accurate without crediting child updates to their parent.
+      if (
+        identity.session &&
+        identity.session !== identity.id &&
+        !identity.parent
+      )
+        db.prepare(
+          "UPDATE agents SET data=json_set(data,'$.lastWrite',?) WHERE p=? AND id=?",
+        ).run(at, p, identity.session);
+    } else
       db.prepare("UPDATE projects SET revision=revision+1 WHERE id=?").run(p);
-    return { ids, versions: ids.map((id) => map.get(id).version) };
+    return identity?.channel === "mcp" && platform === "codex"
+      ? { ...result, receipt }
+      : result;
   });
 }

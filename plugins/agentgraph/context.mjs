@@ -4,6 +4,7 @@ import {
   project,
   init,
   identify,
+  platform,
   update,
   check,
   presence,
@@ -112,11 +113,11 @@ export function query(db, p, a, who) {
       .map((e) => [e.task, e.title, e.reason, e.seq]),
   };
 }
-export function call(db, a) {
+export function call(db, a, channel = "mcp") {
   const cwd = a.path || process.cwd();
   const p = identify(cwd);
   let pr = project(db, p.id);
-  const session = process.env.CODEX_THREAD_ID || "";
+  const session = platform === "codex" ? process.env.CODEX_THREAD_ID || "" : "";
   let who = a.agent || session;
   if (a.changes) {
     check(who && who !== "user", "请提供独立 agent 标识");
@@ -129,7 +130,8 @@ export function call(db, a) {
     }
     const identity = {
       id: who,
-      session: session || who,
+      session: a.parentAgent ? who : session || who,
+      channel,
       name: a.agent || who,
       role: a.parentAgent ? "subagent" : "unknown",
       parent: a.parentAgent || "",

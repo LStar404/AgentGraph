@@ -99,7 +99,9 @@ try {
   await app.write([{ id: "a", title: "潮位校准", state: "active" }]);
   await page.getByText("潮位校准").waitFor();
   await page.getByText("交付 0 / 1").waitFor();
-  await app.write([{ id: "a", version: 1, state: "done", evidence: "test" }]);
+  await app.write([{ id: "a", version: 1, checkpoint: "实现完成，等待校验" }]);
+  await page.getByText("实现完成，等待校验").waitFor();
+  await app.write([{ id: "a", version: 2, state: "done", evidence: "test" }]);
   await page.getByText("交付 1 / 1").waitFor();
   app.shutdown();
   await assert.rejects(app.write([{ id: "blocked", title: "停用时" }]), /停用/);

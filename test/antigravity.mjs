@@ -1,7 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  unlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -140,9 +146,24 @@ try {
   const card = await view(1, first);
   await card.getByText("索引验收").waitFor();
   await card.locator(".live-progress .running-icon").waitFor();
+  const file = join(path, "range.mjs");
+  writeFileSync(file, "export const clamp=(n,a,b)=>Math.min(b,Math.max(n,a));");
+  const change = await call("graph_update", {
+    path,
+    changes: [
+      { id: "r", version: 1, checkpoint: "范围函数已实现，等待边界测试" },
+    ],
+  });
+  assert.ok(!change.isError);
+  await panel.getByText("范围函数已实现，等待边界测试").waitFor();
+  const { clamp } = await import(pathToFileURL(file));
+  assert.equal(clamp(-1, 0, 3), 0);
+  assert.equal(clamp(5, 0, 3), 3);
   await call("graph_update", {
     path,
-    changes: [{ id: "r", version: 1, state: "done", evidence: "通过" }],
+    changes: [
+      { id: "r", version: 2, state: "done", evidence: "上下边界 2 项通过" },
+    ],
   });
   await card.getByText("1 / 1").waitFor();
   assert.equal(await card.locator(".running-icon").count(), 0);
@@ -163,6 +184,16 @@ try {
       })
     ).isError,
   );
+  unlinkSync(join(env.AGENTGRAPH_HOME, "hosts", "antigravity", "disabled"));
+  assert.ok(
+    !(
+      await call("graph_update", {
+        path,
+        changes: [{ id: "r", version: 3, checkpoint: "恢复后复核" }],
+      })
+    ).isError,
+  );
+  await panel.getByText("交付 1 / 1").waitFor();
   console.log(
     "PASS Antigravity package, independent host, real stdio, sandboxed mock host: directory, graph, live card, collapse, disable",
   );

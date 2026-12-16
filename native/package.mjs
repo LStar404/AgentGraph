@@ -34,6 +34,7 @@ const files = [
     "skills/progress/agents/openai.yaml",
     "terminal.mjs",
     "context.mjs",
+    "session.mjs",
     "graph.mjs",
     "hook.mjs",
     "launch.mjs",

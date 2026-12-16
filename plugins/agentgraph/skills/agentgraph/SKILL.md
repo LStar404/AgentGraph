@@ -3,7 +3,9 @@ name: agentgraph
 description: 打开进度卡、查看任务树、继续项目。For multi-stage development and long research, resume or initialize local tasks and batch meaningful progress updates. Skip small jobs. If unavailable or denied, continue without tracking.
 ---
 
-When paused, disabled, or unavailable, skip tracking entirely. Do not retry, re-enable, queue or backfill changes, or use another route to write progress. Only resume when the user explicitly enables tracking.
+When paused, disabled, denied or uninstalled, skip tracking entirely. Never retry, re-enable, queue, backfill or use another route after a denial. Only resume when the user explicitly enables tracking.
+
+For an existing registered workspace in an older Codex session missing the MCP tool definitions, the enabled plugin also provides session.mjs at its root. From the workspace run node "<plugin root>/session.mjs" read [ID], then update with a JSON array on stdin using explicit IDs and versions (0 for new tasks). Use only the installed plugin and the original session identity. If unavailable, skip tracking. Never edit storage directly.
 
 For tracked work write a short checkpoint when the scope changes, a meaningful test finishes, or a blocker appears. For longer stages also record a concrete change at progress-report boundaries, aiming for an update every 2–3 minutes of active work. Do not wait until the final response. Never fabricate changes or convert a heartbeat into task completion.
 

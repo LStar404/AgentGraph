@@ -10,7 +10,12 @@ export const healthy = async () => {
       redirect: "error",
     });
     const meta = await r.json();
-    return meta.name === "AgentGraph" && meta.storeId === storeId;
+    if (meta.name !== "AgentGraph" || meta.storeId !== storeId) return false;
+    if (meta.upgrading) {
+      await new Promise((r) => setTimeout(r, 850));
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
