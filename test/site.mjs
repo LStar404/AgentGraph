@@ -30,6 +30,8 @@ try {
     if (capture) {
       mkdirSync("output/launch", { recursive: true });
       await page.screenshot({ path: "output/launch/" + lang + ".png" });
+      // A fixed viewport keeps all four recorded states aligned in the GIF.
+      await page.addStyleTag({ content: ".canvas { min-height: 440px }" });
     }
     for (let i = 1; i <= 4; i++) {
       await page.waitForTimeout(220);
