@@ -53,6 +53,48 @@ test("hierarchy, inherited gates, evidence, weighted count and reopening", () =>
   assert.equal(get("b").status, "blocked");
   assert.equal(get("b").done, 0);
 });
+test("cancelling a group gates dependents of a done descendant until reopened", () => {
+  const { id, put, get } = fixture();
+  put(
+    { id: "release", title: "发布", deps: ["check"] },
+    {
+      id: "check",
+      title: "检查",
+      parent: "suite",
+      state: "done",
+      evidence: "通过",
+    },
+    { id: "suite", title: "测试", parent: "group" },
+    { id: "group", title: "准备" },
+  );
+  assert.equal(get("release").status, "ready");
+  put({ id: "group", version: 1, state: "cancelled" });
+  assert.equal(get("check").status, "cancelled");
+  assert.equal(get("release").status, "waiting");
+  assert.deepEqual(get("release").waitingFor, ["check"]);
+  assert.equal(query(db, id, { view: "ready" }).total, 0);
+  assert.throws(
+    () => put({ id: "release", version: 1, state: "done", evidence: "已发布" }),
+    /子任务或依赖尚未完成 release/,
+  );
+  assert.equal(get("release").version, 1);
+  put({ id: "group", version: 2, state: "todo" });
+  assert.equal(get("check").status, "done");
+  assert.equal(get("check").evidence, "通过");
+  assert.equal(get("release").status, "ready");
+});
+test("critical path ignores unfinished descendants of cancelled groups", () => {
+  const { put, state } = fixture();
+  put(
+    { id: "group", title: "已取消", state: "cancelled" },
+    { id: "suite", title: "测试", parent: "group" },
+    { id: "check", title: "检查", parent: "suite" },
+    { id: "other", title: "另一项" },
+  );
+  assert.deepEqual(state().critical, ["other"]);
+  put({ id: "other", version: 1, state: "cancelled" });
+  assert.deepEqual(state().critical, []);
+});
 test("DAG check rolls back batch, resolves merge and keeps history", () => {
   let { id, put, get } = fixture();
   put(
