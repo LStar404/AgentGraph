@@ -16,6 +16,8 @@ node cli.mjs backup snapshot.sqlite
 
 ## MCP 约定
 
+- Codex 插件 1.5.5 起提供 `$agentgraph:progress`。它使用 `graph_read` 的 `terminal` 视图，必须传当前项目绝对路径 `path`，可加 `id` 查看任务、前置条件和证据。无记录时不登记项目。默认显示各状态的数量和一条代表任务，依赖未满足的工作包按包展示。交付总数按未取消的末级任务统计，并排除规划档案。终端输出是只读快照，调用技能会使用 Codex 模型。
+
 - graph_read 默认返回目标、根节点、自己的任务、检查点、最近活动和少量就绪工作。view 支持 ready、open、mine、critical、search、history、heartbeat、widget、dashboard、overview。id 加 depth 查询局部子树。列表支持 offset 和 limit，历史用 before。路径传工作区绝对路径。
 - graph_update 首次传 path、name、goal 和 changes。新增可用简短 ID，依赖和父项可引用同批 ID。已有节点必须带 version。子 Agent 使用独立 agent 及 parentAgent，不能取得身份时以明确认领为准。claim 为 true 认领并启动，活跃认领有效 30 分钟，检查点或 heartbeat 续期。到期后允许重新认领，原记录不会自动判失败。负责人可更新 agent 与 handoff 交接，人工分配由用户调整。mergeInto 合并并保留取消节点和变更记录。
 - 状态 done 要求 evidence 且 issues 为空。blocked 需要 blocker。父项有验收条件时，子项全完后仍需验收。证据是填写者提交的记录，工具只校验是否具备证据，不能判定测试本身是否真实。权重全有时才显示工作量占比。工具不会将模型自报百分比计为进度。

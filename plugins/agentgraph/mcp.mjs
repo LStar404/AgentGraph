@@ -1,10 +1,16 @@
 import { tools } from "./tools.mjs";
+import { terminal } from "./terminal.mjs";
 import { createInterface } from "node:readline";
 import { open, token, identify, disabled, requireEnabled } from "./graph.mjs";
 import { call } from "./context.mjs";
 import { dashboard, projectURL, healthy } from "./launch.mjs";
 import { port, serve } from "./server.mjs";
 let db;
+// Only the Codex stdio entry point offers the in-terminal view.
+const readTool = tools.find((tool) => tool.name === "graph_read");
+readTool.inputSchema.properties.view.enum.push("terminal");
+readTool.description +=
+  " For Codex CLI use terminal with the absolute project path and optional task id. Return the text inline.";
 const fallback = "mcp-" + token();
 async function handle(method, p) {
   switch (method) {
@@ -18,7 +24,7 @@ async function handle(method, p) {
         ].includes(p.protocolVersion)
           ? p.protocolVersion
           : "2025-06-18",
-        serverInfo: { name: "agentgraph", version: "1.5.3" },
+        serverInfo: { name: "agentgraph", version: "1.5.5" },
         capabilities: { tools: {} },
       };
     case "ping":
@@ -35,6 +41,11 @@ async function handle(method, p) {
           (p.name === "graph_update" && !a.changes)
         )
           throw Error("无效的工具参数");
+        if (p.name === "graph_read" && a.view === "terminal") {
+          return {
+            content: [{ type: "text", text: terminal((db ??= open()), a) }],
+          };
+        }
         if (p.name === "graph_read" && a.view === "overview") {
           const url = (await dashboard()) + "/?overview=1";
           return { content: [{ type: "text", text: JSON.stringify(url) }] };

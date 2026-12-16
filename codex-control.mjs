@@ -32,7 +32,7 @@ try {
     clientInfo: {
       name: "agentgraph_verify",
       title: "AgentGraph",
-      version: "1.5.3",
+      version: "1.5.5",
     },
   });
   request("initialized", {}, true);
@@ -64,6 +64,14 @@ try {
           s.pluginId === "agentgraph@agentgraph-local",
       );
     console.log("agentgraph setup", setup?.enabled);
+    const progress = skills.data
+      .flatMap((x) => x.skills)
+      .find(
+        (s) =>
+          s.name === "agentgraph:progress" &&
+          s.pluginId === "agentgraph@agentgraph-local",
+      );
+    console.log("agentgraph CLI progress", progress?.enabled);
     const mcp = await request("mcpServerStatus/list", {
       serverName: "agentgraph",
       detail: "toolsAndAuthOnly",
@@ -74,6 +82,7 @@ try {
       if (
         skill?.enabled ||
         setup?.enabled ||
+        progress?.enabled ||
         server?.tools.graph_update ||
         server?.tools.graph_read
       )
@@ -81,6 +90,10 @@ try {
     } else if (
       !skill?.enabled ||
       !setup?.enabled ||
+      !progress?.enabled ||
+      !server?.tools.graph_read?.inputSchema.properties.view.enum.includes(
+        "terminal",
+      ) ||
       !server?.tools.graph_read ||
       !server?.tools.graph_read.inputSchema.properties.view.enum.includes(
         "overview",
@@ -88,6 +101,27 @@ try {
       !server?.tools.graph_update
     )
       process.exitCode = 1;
+    if (process.argv[2] === "verify-cli") {
+      // Exercise Codex's real MCP routing in the isolated installer test, without a model turn.
+      const { thread } = await request("thread/start", {
+        ephemeral: true,
+        cwd: process.cwd(),
+      });
+      const result = await request("mcpServer/tool/call", {
+        threadId: thread.id,
+        server: "agentgraph",
+        tool: "graph_read",
+        arguments: { view: "terminal", path: process.cwd() },
+      });
+      if (
+        result.isError ||
+        !result.content?.[0]?.text?.includes("[fixture] initial")
+      )
+        throw Error(
+          "Native CLI read failed: " + JSON.stringify(result).slice(0, 250),
+        );
+      console.log("PASS Codex native terminal MCP read");
+    }
   }
 } finally {
   clearTimeout(timer);

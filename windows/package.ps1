@@ -7,13 +7,13 @@ if ((node -p "process.arch") -ne "x64" -or (node -p "process.versions.node.split
 $build = Join-Path $PWD ("output\bundle-" + [guid]::NewGuid().ToString('N'))
 $folder = Join-Path $build 'AgentGraph'
 $app = Join-Path $folder 'plugin'
-foreach ($sub in 'dist','licenses','skills/agentgraph','skills/setup','windows','assets','hooks','.agents/plugins') {
+foreach ($sub in 'dist','licenses','skills/agentgraph','skills/setup','skills/progress/agents','windows','assets','hooks','.agents/plugins') {
     New-Item -ItemType Directory -Path (Join-Path $app $sub) -Force | Out-Null
 }
 foreach ($f in 'plugin.mjs','setup.mjs','switch.mjs','codex-control.mjs','windows/controls.ps1','windows/integration.mjs','windows/viewer.mjs','.agents/plugins/marketplace.json') {
     Copy-Item -LiteralPath $f -Destination (Join-Path $app $f)
 }
-foreach ($f in 'plugin.json','hooks/hooks.json','launch.mjs','graph.mjs','context.mjs','hook.mjs','mcp.mjs','tools.mjs','server.mjs','progress.mjs','assets/icon.svg','dist/app.js','dist/app.css','skills/agentgraph/SKILL.md','skills/setup/SKILL.md','example.json') {
+foreach ($f in 'plugin.json','hooks/hooks.json','launch.mjs','graph.mjs','context.mjs','hook.mjs','mcp.mjs','tools.mjs','server.mjs','progress.mjs','terminal.mjs','assets/icon.svg','dist/app.js','dist/app.css','skills/agentgraph/SKILL.md','skills/setup/SKILL.md','skills/progress/SKILL.md','skills/progress/agents/openai.yaml','example.json') {
     Copy-Item -LiteralPath (Join-Path 'plugins/agentgraph' $f) -Destination (Join-Path $app $f)
 }
 foreach ($dep in 'lucide-react','react','react-dom','scheduler'){

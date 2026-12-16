@@ -18,6 +18,8 @@
 
 [![Simulating a commit leaves the count unchanged. Restoring the replay and calibrating tides unlocks evaluation.](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
 
+[Task tree](#task-tree) · [Dependency graph](#dependency-graph) · [Codex CLI](#codex-cli)
+
 ## Quick start
 
 Choose one host. Download the package below and verify it against its matching `.sha256` file on the [release page](https://github.com/makerY666/AgentGraph/releases/latest). Each package includes the built interface. Each host keeps a separate local graph, even for the same workspace.
@@ -25,6 +27,7 @@ Choose one host. Download the package below and verify it against its matching `
 | Host | Download | Where to open it |
 | :--- | :--- | :--- |
 | Codex Desktop | [Portable archive](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Codex.tar.gz) | Open the pinned dashboard conversation and choose a project. |
+| Codex CLI | [Install from GitHub](#codex-cli) | Use `$agentgraph:progress` in your project. |
 | Antigravity 2.34+ | [Plugin archive](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Antigravity.tar.gz) | Open the side panel or expand a progress card in chat. |
 | DeepSeek Harness 0.3 | [Plugin bundle](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz) | Use the sidebar or click below the composer in an existing project chat. |
 
@@ -54,7 +57,7 @@ Extract the archive. With Node.js 24+, run `node install.mjs` in the folder cont
 <details>
 <summary><strong>DeepSeek Harness · Desktop and Web</strong></summary>
 
-Open **Plugins → Add plugin → Install third-party plugin** in the desktop app. Paste the full local path to the downloaded `.tgz` file, install and enable it. If version 1.5.3 showed an empty object, remove the old plugin before installing 1.5.4. Blank drafts may have no progress indicator.
+Open **Plugins → Add plugin → Install third-party plugin** in the desktop app. Paste the full local path to the downloaded `.tgz` file, install and enable it. If version 1.5.3 showed an empty object, remove the old plugin before installing 1.5.5. Blank drafts may have no progress indicator.
 
 For the separate Web profile, run this command in your downloads folder.
 
@@ -63,6 +66,23 @@ dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 ```
 
 </details>
+
+### Codex CLI
+
+Use the same Codex plugin in the terminal and on desktop. With Node.js 24+, Git and a plugin-capable CLI, install once per Codex profile.
+
+```sh
+codex plugin marketplace add makerY666/AgentGraph
+codex plugin add agentgraph@agentgraph-local
+```
+
+Start Codex in the project. Choose **agentgraph:progress** from [the skills list](https://learn.chatgpt.com/docs/build-skills) using `/skills` or the dollar key. Send the skill alone for a summary, or add a task ID to inspect its blockers and acceptance criteria.
+
+```text
+$agentgraph:progress B4
+```
+
+In the example below, this reports **28/64** delivered. B4 needs both B2 (calibration in progress) and B3 (replay blocked). The skill uses one Codex turn to read a local snapshot through MCP. It leaves the graph unchanged and opens no window. Use version 1.5.5 or later and start a fresh session after upgrading.
 
 ### Create your first graph
 
@@ -76,7 +96,23 @@ Use AgentGraph to map the project plan. Reuse existing task IDs. Identify work t
 
 In the [interactive demo](https://makery666.github.io/AgentGraph/?lang=en#demo), click **Simulate commit**. The count stays at **1/4**. Calibrate the tide stations first, then open forecast evaluation. It still needs a historical replay because two stations lack timestamps. Restore them to unlock evaluation.
 
-[View the full fictional project with 64 deliverables (Chinese interface)](images/coast.png)
+The three screenshots show the same fictional project in the plugin’s Chinese interface. The full graph has **4 phases, 16 work packages and 64 deliverables**. The interactive demo isolates four tasks from this example.
+
+![The delivery map across four phases](images/coast.png)
+
+### Task tree
+
+Calibration and replay both show **2/4**. Expand them and the difference becomes clear. The modeling team can continue calibration, while the data team needs missing timestamps from two stations. Selecting B3-3 reveals who owns it, the ten stations already checked and the exact criteria for the next run.
+
+![Two equally complete work packages with different blockers and a selected task's acceptance criteria](images/tasks.png)
+
+### Dependency graph
+
+Follow the two arrows into B4. Even if calibration finishes today, the replay still blocks forecast evaluation, cross-platform integration and the load test. Subscription notifications have a separate prerequisite, so the team can schedule them independently.
+
+![Calibration and historical replay converge on evaluation before integration and load testing](images/dependencies.png)
+
+### Read the counts
 
 - **Counting.** Each active or completed leaf deliverable counts once. Parent phases, cancelled tasks and archived planning work stay out of the total.
 - **Evidence.** Open a completed task to inspect the recorded test result or commit. You decide whether the evidence meets the acceptance criteria.

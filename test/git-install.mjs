@@ -74,6 +74,8 @@ for (const expected of [
   ".agents/plugins/marketplace.json",
   "plugins/agentgraph/plugin.json",
   "plugins/agentgraph/skills/setup/SKILL.md",
+  "plugins/agentgraph/skills/progress/SKILL.md",
+  "plugins/agentgraph/terminal.mjs",
   "plugins/agentgraph/dist/app.js",
   "plugins/agentgraph/dist/app.css",
 ])
@@ -165,6 +167,14 @@ try {
   assert.equal(projects.length, 1);
   assert.equal(projects[0].name, "独立项目 A");
   assert.equal(projects[0].focus, "Independent task");
+  const inline = await rpc("tools/call", {
+    name: "graph_read",
+    arguments: { path: work, view: "terminal" },
+  });
+  assert.match(
+    inline.content[0].text,
+    /交付 0\/1.*\n可执行 1 .*Independent task/,
+  );
   assert.equal((await fetch(host + "/app.js")).status, 200);
   assert.equal((await fetch(host + "/app.css")).status, 200);
   assert.ok(!existsSync(join(env.CODEX_HOME, "AGENTS.md")));

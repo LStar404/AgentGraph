@@ -7,6 +7,8 @@ When paused, disabled, or unavailable, skip tracking entirely. Do not retry, re-
 
 For tracked work write a short checkpoint when the scope changes, a meaningful test finishes, or a blocker appears. For longer stages also record a concrete change at progress-report boundaries, aiming for an update every 2–3 minutes of active work. Do not wait until the final response. Never fabricate changes or convert a heartbeat into task completion.
 
+In Codex CLI, for an inline project progress request use graph_read view terminal with the absolute project path and optional task ID. Present the returned text inline. Do not open a panel unless asked for a link or visual view.
+
 For 全部项目 or 项目总览, use graph_read view overview without a path and open the returned URL in the Codex right panel. This is a directory of all local projects. Never assume it knows the selected chat. Only create a dedicated pinned dashboard conversation on the user's explicit request.
 
 For a request to create, pin or repair the global dashboard, use the bundled setup skill at ../setup/SKILL.md.

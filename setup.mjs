@@ -114,6 +114,8 @@ if (install) {
     "context.mjs",
     "launch.mjs",
     "progress.mjs",
+    "terminal.mjs",
+    "tools.mjs",
     "server.mjs",
     "mcp.mjs",
     "cli.mjs",

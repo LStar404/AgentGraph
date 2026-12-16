@@ -13,6 +13,37 @@ const { open, init, identify, update, snapshot, history, project, rows } =
 const { query, call } = await import("../context.mjs");
 const { serve } = await import("../server.mjs");
 const db = open();
+test("terminal view isolates projects, explains inherited waits and stays read-only", async () => {
+  const { terminal } = await import("../plugins/agentgraph/terminal.mjs");
+  const other = folder();
+  assert.throws(() => terminal(db, { path: "." }), /绝对路径/);
+  assert.match(terminal(db, { path: other }), /尚未登记/);
+  assert.equal(project(db, identify(other).id), undefined);
+  const { path, put, state } = fixture();
+  put(
+    { id: "A", title: "历史回放", state: "blocked", blocker: "缺少\n时间戳" },
+    { id: "B", title: "评估", deps: ["A"] },
+    { id: "B1", title: "误差报告", parent: "B" },
+    { id: "C", title: "校准", state: "done", evidence: "12 站通过" },
+    {
+      id: "D",
+      title: "旧计划",
+      module: "规划档案",
+      state: "done",
+      evidence: "ok",
+    },
+    { id: "E", title: "取消项", state: "cancelled" },
+  );
+  const before = state();
+  const out = terminal(db, { path });
+  assert.match(out, /交付 1\/3/);
+  assert.match(out, /缺少 时间戳/);
+  assert.doesNotMatch(out, /旧计划|取消项/);
+  assert.match(terminal(db, { path, id: "B1" }), /← 已阻塞 \[A\] 历史回放/);
+  assert.match(terminal(db, { path, id: "C" }), /12 站通过/);
+  assert.throws(() => terminal(db, { path, id: "missing" }), /未找到/);
+  assert.deepEqual(state(), before);
+});
 const folder = () => mkdtempSync(join(temp, "task-"));
 function fixture() {
   const path = folder(),

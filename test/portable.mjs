@@ -9,7 +9,7 @@ const cwd = join(temp, "插件 catalog");
 const env = {
   ...process.env,
   CODEX_HOME: join(temp, "codex"),
-  AGENTGRAPH_HOME: join(temp, "store"),
+  AGENTGRAPH_HOME: join(temp, ".agentgraph"),
   HOME: temp,
   USERPROFILE: temp,
 };
@@ -68,6 +68,7 @@ assert.equal(
     .versions[0],
   1,
 );
+console.log(run(process.execPath, control, "verify-cli"));
 run(process.execPath, control, "off");
 verify(true);
 assert.equal(

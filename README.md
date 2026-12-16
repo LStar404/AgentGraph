@@ -18,6 +18,8 @@
 
 [![模拟提交后完成数保持不变，补齐历史数据并完成校准后，预报评估解锁](docs/images/handoff-zh.gif)](https://makery666.github.io/AgentGraph/?lang=zh#demo)
 
+[查看任务树](#任务树) · [查看依赖图](#依赖图) · [在终端查看](#codex-cli) · [复制安装提示词](#复制给你的助手)
+
 ## 快速安装
 
 选用一个平台即可。安装包已包含编译好的界面，请用发行页的同名 `.sha256` 文件核对下载。三个平台各自保存项目，同一平台内的多个对话可以共用同一项目的任务树。
@@ -25,6 +27,7 @@
 | 平台 | 下载 | 从哪里打开 |
 | :--- | :--- | :--- |
 | Codex 桌面版 | [通用包](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Codex.tar.gz) | 点击左栏置顶的「AgentGraph · 项目进度」，再选择项目 |
+| Codex CLI | [从 GitHub 安装](#codex-cli) | 在项目目录启动 Codex，输入 `$agentgraph:progress` 查看当前项目 |
 | Antigravity 2.34+ | [插件包](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-Antigravity.tar.gz) | 从左栏插件或侧面板打开，也可以展开消息里的实时卡片 |
 | DeepSeek Harness 0.3 系列 | [组合包](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz) | 点击左栏总览，或点击已有对话输入框下方的进度栏 |
 
@@ -96,7 +99,7 @@ Windows 用户还可下载 [自带 Node 的 x64 包](https://github.com/makerY66
 **DeepSeek Harness 桌面版**（已在 Windows 0.3.0-rc.3 实测）
 
 1. 下载 [AgentGraph-DeepSeek.tgz](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz)，无需解压。打开左栏「插件」，点「添加插件」旁的下拉箭头，选择「安装第三方插件」。
-2. 把压缩包的完整本地路径粘贴到「包名或地址」，点「安装」，确认版本为 **1.5.4**，再点「立即启用」。如果旧版 1.5.3 点开只显示 `{}`，请在插件详情中先卸载旧插件，保留任务数据库，再装新版。
+2. 把压缩包的完整本地路径粘贴到「包名或地址」，点「安装」，确认版本为 **1.5.5** 或更新版本，再点「立即启用」。如果旧版 1.5.3 点开只显示 `{}`，请在插件详情中先卸载旧插件，保留任务数据库，再装新版。
 3. 点左栏 **AgentGraph** 看总览。已有项目会话的输入框下方约每 3 秒检查一次进度，点击进入对应项目。空白新会话可能还没有进度栏。同一工作区的多个会话共用任务树。想分别追踪不同项目，请在 DSH 里为每个项目选择自己的工作区。
 4. 在「插件 → 已安装插件」里切换 **dsh-agentgraph**。停用后侧栏入口、进度栏和工具一起卸载，重新启用保留进度。
 
@@ -107,6 +110,34 @@ dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 ```
 
 </details>
+
+### Codex CLI
+
+桌面端和 CLI 使用同一个 Codex 插件。同一用户配置下安装一次即可。初次安装需要 Git、Node.js 24+ 和支持插件的 Codex CLI。在终端执行以下两行，然后进入你的项目目录启动 `codex`。
+
+```sh
+codex plugin marketplace add makerY666/AgentGraph
+codex plugin add agentgraph@agentgraph-local
+```
+
+在 Codex 输入框键入 `$` 选择 **agentgraph:progress**，也可以在 [`/skills` 列表](https://learn.chatgpt.com/docs/build-skills)中查找。直接发送可查看总览，后面加任务编号则展开该任务的前置条件和验收记录。
+
+```text
+$agentgraph:progress B4
+```
+
+以下是本页示例项目的实际工具输出。
+
+```text
+潮汐 · 海岸观测平台  ·  交付 28/64
+等待依赖  [B4] 误差评估
+  下一步 · 校准与回放都通过后，生成分站误差报告。
+  验收条件 · 回放覆盖全部站点，报告包含各站点的平均绝对误差。
+  ← 执行中 [B2] 潮汐模型校准
+  ← 已阻塞 [B3] 历史数据回放
+```
+
+技能通过本地 `graph_read` 读取当前项目，不会修改进度或弹出窗口。每次调用会使用一轮 Codex，结果是当时的快照。要持续观察变化，请用桌面看板。已有旧版的用户请先更新插件到 1.5.5 或更高版本，重新进入 CLI 会话。
 
 ### 创建第一张任务图
 
@@ -122,7 +153,25 @@ dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 
 在[交互演示](https://makery666.github.io/AgentGraph/?lang=zh#demo)中点「模拟提交」，完成数仍是 **1/4**。先做潮位校准，点开预报误差评估，就能看到还缺哪项结果。补齐时间戳后，评估才会解锁。刷新页面可重置演示。
 
+### 进度图
+
+下面三张图来自同一个虚构项目的真实插件界面。四项交互演示只演示其中一条依赖，完整示例则包含 **4 个阶段、16 个工作包和 64 项交付**。先看阶段分布，再决定该去哪里查细节。
+
 ![潮汐项目的完整任务图，包含 4 个阶段、16 个工作包和 64 项交付](docs/images/coast.png)
+
+### 任务树
+
+**同样是 2/4，为什么一项还在做，另一项已经卡住？** 展开「潮位预报引擎」，可以看到建模组仍在校准潮位，数据组的历史回放却缺少两个站点的时间戳。选中 `B3-3` 后，右侧给出负责人、已核对的 10 个站点、补齐数据后的重跑步骤和验收标准。
+
+![展开工作包，对比两项 2/4 的工作并查看 B3-3 的阻塞原因和验收标准](docs/images/tasks.png)
+
+### 依赖图
+
+**先解决哪个问题，才能让下游继续？** `B4` 误差评估需要 `B2` 校准和 `B3` 回放同时通过。即使校准今天完成，缺失时间戳仍会挡住评估，进而影响跨端联调、压力测试和分批上线。另一个分支上的订阅通知有自己的前置任务，可以单独安排。
+
+![误差评估等待校准和历史回放，两条输入汇合后才进入跨端联调](docs/images/dependencies.png)
+
+### 怎么判断交付是否可信
 
 | 想确认什么 | 在图里怎么看 |
 | :--- | :--- |

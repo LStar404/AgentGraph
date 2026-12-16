@@ -40,6 +40,7 @@ function pack() {
     ".codex-plugin",
     "skills/agentgraph",
     "skills/setup",
+    "skills/progress/agents",
     "hooks",
     "dist",
     "assets",
@@ -50,6 +51,7 @@ function pack() {
     copyFileSync(f, join(dir, f));
   for (const f of [
     "progress.mjs",
+    "terminal.mjs",
     "hook.mjs",
     "graph.mjs",
     "server.mjs",
@@ -65,6 +67,8 @@ function pack() {
   for (const f of [
     "skills/agentgraph/SKILL.md",
     "skills/setup/SKILL.md",
+    "skills/progress/SKILL.md",
+    "skills/progress/agents/openai.yaml",
     "assets/icon.svg",
   ])
     copyFileSync(join(source, f), join(dir, f));
