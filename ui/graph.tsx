@@ -28,6 +28,7 @@ import {
   X,
   Hourglass,
 } from "lucide-react";
+import { dependency } from "./dependency";
 import { states, Task, State, Context, toggle, lineage } from "./model";
 
 export const shortcutKey = /^Mac/i.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -68,7 +69,7 @@ type Node = {
   phase?: number;
   side?: number;
 };
-type Edge = { a: Node; b: Node; dep?: boolean };
+type Edge = { a: Node; b: Node; dep?: boolean; path?: string };
 
 const center = (node: Node) => node.y + node.h / 2;
 function branches(c: Context, open: Set<string>, matches: Set<string> | null) {
@@ -127,71 +128,6 @@ function branches(c: Context, open: Set<string>, matches: Set<string> | null) {
       });
       top += Math.max(106, ...sums) + 34;
     });
-  return { nodes, edges };
-}
-function dependency(c: Context, matches: Set<string> | null) {
-  const nodes: Node[] = [],
-    edges: Edge[] = [];
-  const levels = new Map<string, number>(),
-    ids = new Set<string>(),
-    byId = new Map<string, Node>(),
-    counts: number[] = [];
-  for (const t of c.data.tasks)
-    if (
-      t.deps.length &&
-      (!matches || matches.has(t.id) || t.deps.some((id) => matches.has(id)))
-    ) {
-      ids.add(t.id);
-      for (let id of t.deps) ids.add(id);
-    }
-  const level = (t: Task): number => {
-    if (!levels.has(t.id))
-      levels.set(
-        t.id,
-        t.deps.reduce(
-          (r, id) => (ids.has(id) ? Math.max(r, 1 + level(c.map.get(id)!)) : r),
-          0,
-        ),
-      );
-    return levels.get(t.id)!;
-  };
-  for (const t of c.data.tasks.filter((t) => ids.has(t.id))) {
-    let l = level(t),
-      index = counts[l] || 0;
-    counts[l] = index + 1;
-    let n = { t, x: index, y: l * 112, w: 216, h: 60 };
-    nodes.push(n);
-    byId.set(t.id, n);
-  }
-
-  const width = Math.max(...counts);
-  const rows: Node[][] = [];
-  for (const n of nodes) (rows[level(n.t)] ??= []).push(n);
-  for (let row of rows) {
-    function lane(n: Node) {
-      const prev = n.t.deps.map((id) => byId.get(id)).filter(Boolean) as Node[];
-      return prev.length
-        ? prev.reduce((s, p) => s + p.x, 0) / prev.length
-        : n.x;
-    }
-    row.sort((a, b) => lane(a) - lane(b));
-    row.forEach(
-      (n, i) =>
-        (n.x =
-          254 +
-          (row.length === 1
-            ? 0
-            : Math.round((i * (width - 1)) / (row.length - 1)) -
-              (width - 1) / 2) *
-            244),
-    );
-  }
-  for (let b of nodes) {
-    for (let id of b.t.deps) {
-      let a = byId.get(id);
-      if (a) edges.push({ a, b, dep: true });
-    }
-  }
   return { nodes, edges };
 }
 function curve({ a, b, dep }: Edge) {
@@ -581,8 +517,9 @@ export function Graph({
   }, []);
   const compact = size.w > 0 && size.w < 720;
   const opened = matches ? new Set([...open, ...matches]) : open;
-  const layout = useMemo(
-    () => (dep ? dependency(c, matches) : branches(c, opened, matches)),
+  const layout = useMemo<{ nodes: Node[]; edges: Edge[] }>(
+    () =>
+      dep ? dependency(c.data.tasks, matches) : branches(c, opened, matches),
     [dep, c.data, open, matches],
   );
   const { nodes, edges } = layout;
@@ -833,7 +770,7 @@ export function Graph({
                     return (
                       <g key={i} className={b.t.status}>
                         <path
-                          d={curve(e)}
+                          d={e.path ?? curve(e)}
                           fill="none"
                           strokeWidth={main ? 4 : hit || hot ? 3 : 2}
                           stroke={

@@ -25,6 +25,7 @@ node cli.mjs backup snapshot.sqlite
 - Codex 插件 1.5.5 起提供 `$agentgraph:progress`。它使用 `graph_read` 的 `terminal` 视图，必须传当前项目绝对路径 `path`，可加 `id` 查看任务、前置条件和证据。无记录时不登记项目。默认显示各状态的数量和一条代表任务，依赖未满足的工作包按包展示。交付总数按未取消的末级任务统计，并排除规划档案。终端输出是只读快照，调用技能会使用 Codex 模型。
 
 - graph_read 默认返回精简交接，view 为 summary 时返回原版的根节点、最近活动和就绪工作。支持 focus、handoff、check、ready、open、mine、critical、search、history、heartbeat、widget、dashboard、overview。id 加 depth 查询局部子树。列表支持 offset 和 limit，历史用 before。路径传工作区绝对路径。
+- 已知一批应涉及多少项任务时，可在 graph_update 顶层传整数 expectedCount（1–5000）。每条变更必须有独立 ID，漏项或重复导致整批拒绝。这个数量应来自外部清单，不能发现总数相同的错填。
 - graph_update 首次传 path、name、goal 和 changes。新增可用简短 ID，依赖和父项可引用同批 ID。已有节点必须带 version。子 Agent 使用独立 agent 及 parentAgent，不能取得身份时以明确认领为准。claim 为 true 认领并启动，活跃认领有效 30 分钟，检查点或 heartbeat 续期。到期后允许重新认领，原记录不会自动判失败。负责人可更新 agent 与 handoff 交接，人工分配由用户调整。mergeInto 合并并保留取消节点和变更记录。
 - 状态 done 要求 evidence 且 issues 为空。blocked 需要 blocker。父项有验收条件时，子项全完后仍需验收。证据是填写者提交的记录，工具只校验是否具备证据，不能判定测试本身是否真实。权重全有时才显示工作量占比。工具不会将模型自报百分比计为进度。
 - 看板断开不影响 MCP，MCP 离线不影响本地 CLI。若数据库失败，保留当前工作，下次先重读版本再补写，未送达的更新没有自动重放队列。
@@ -36,11 +37,13 @@ node cli.mjs backup snapshot.sqlite
 | 参数 | 用途 |
 | --- | --- |
 | `{}` | 优先显示手头任务、验收条件、卡点和下一步。长字段可能被截断，按 ID 取原文。 |
+| `{"view":"ready","limit":20}` | 只列当前就绪且尚未分配的末级任务。用返回的 total 判断是否翻页，需要资源和验收信息时再按 ID 取详情。 |
 | `{"view":"handoff","offset":0,"limit":12}` | 分页取直接依赖、仍在等待的任务、版本和检查点，避免对每项分别请求。 |
+| `{"view":"check","targets":["forecast"]}` | 在全图预检有证据的待验证任务，只返回 forecast 的结果。未列入候选且尚未完成时，原因是 not_candidate。 |
 | `{"view":"check","candidates":["replay","forecast"]}` | 假设两个末级任务本身均已通过，按当前依赖图预检能否一同交付。 |
 | `{"id":"replay"}` | 查看完整任务和相关依赖，决定应补测试、修改证据还是重新打开。 |
 
-预检最多接收 100 项，返回 `preview: true`、当前项目版本、可通过依赖检查的 `eligible` 和仍受阻的 `held`。既有完成项仍参与计算。要撤回失效证据，先实际重开相关任务。预检只在内存里计算，不能验证外部测试或写入完成状态。DeepSeek Harness 的 agentgraph 工具使用 JSON 字符串传 candidates。
+省略 candidates 时，预检自动选择有证据且状态为 review 的有效末级任务，跨页检查依赖。显式传入 [] 表示不选任何任务。显式列表最多接收 5000 项，返回 `preview: true`、当前项目版本、可通过依赖检查的 `eligible` 和仍受阻的 `held`。既有完成项仍参与计算。要撤回失效证据，先实际重开相关任务。预检只在内存里计算，不能验证外部测试或写入完成状态。DeepSeek Harness 的 agentgraph 工具使用 JSON 字符串传 candidates 和 targets。
 
 只修改发生变化的字段。更新检查点时省略 `deps`，传空数组会清空前置条件。助手应记录相对路径，含空格时用反引号括起。核对仓库活动使用独立的本地标记，绑定项目和完整提交哈希，或工作区文件的一次元数据变化。活动核对不产生任务事件，不随任务 JSON 导出。仅在该活动仍处于扫描窗口和提醒范围内时可撤销。
 

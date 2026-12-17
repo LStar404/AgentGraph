@@ -26,11 +26,17 @@ export const tools = [
         ),
         type: "string",
       },
+      targets: {
+        type: "array",
+        items: str,
+        description:
+          "check: return only these leaf IDs, keeping all prerequisite checks.",
+      },
       candidates: {
         type: "array",
         items: str,
         description:
-          "check only: preview leaf IDs against dependencies without accepting them",
+          "check: preview leaf IDs without accepting them. Omit for review tasks with evidence.",
       },
       id: str,
       search: str,
@@ -50,6 +56,13 @@ export const tools = [
         name: str,
         goal: str,
         parentAgent: str,
+        expectedCount: {
+          type: "integer",
+          minimum: 1,
+          maximum: 5000,
+          description:
+            "Optional independent count of distinct task IDs. Reject incomplete or duplicate batches.",
+        },
         changes: {
           type: "array",
           items: schema({

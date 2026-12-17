@@ -56,10 +56,18 @@ export function apply(ctx) {
           type: "string",
           description: "Optional focus, handoff, summary or check",
         },
+        targets: {
+          type: "string",
+          description: "check only: JSON array of leaf IDs to report",
+        },
         candidates: {
           type: "string",
           description:
             "check only: JSON array of leaf IDs for a read-only dependency preview",
+        },
+        expectedCount: {
+          type: "number",
+          description: "Known number of distinct task IDs in changes",
         },
         changes: { type: "string", description: "JSON array of task patches" },
         id: {
@@ -83,10 +91,13 @@ export function apply(ctx) {
             throw Error("未知视图");
           input.view = args.view;
         }
-        if (args.view === "check")
+        if (args.view === "check" && args.targets !== undefined)
+          input.targets = JSON.parse(args.targets);
+        if (args.view === "check" && args.candidates !== undefined)
           input.candidates = JSON.parse(args.candidates || "[]");
         if (args.changes !== undefined) {
           if (args.view) throw Error("读取和写入请分开调用");
+          input.expectedCount = args.expectedCount;
           input.changes = JSON.parse(args.changes);
           if (!Array.isArray(input.changes)) throw Error("任务应为数组");
         }

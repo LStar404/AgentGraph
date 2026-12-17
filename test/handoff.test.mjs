@@ -86,3 +86,97 @@ test("compact handoff preserves acceptance, recent human edits and leaves detail
   assert.ok(query(db, id, { view: "summary" }).roots.length > 5);
   db.close();
 });
+test("preview across pages keeps review evidence, excludes cancelled branches, honours active holds and never writes", () => {
+  const db = open(),
+    { id } = init(db, mkdtempSync(join(root, "wide-")));
+  const chain = Array.from({ length: 120 }, (_, i) => ({
+    id: "k" + i,
+    title: "task " + i,
+    state: "review",
+    evidence: "receipt",
+    deps: i ? ["k" + (i - 1)] : [],
+  }));
+  update(db, id, [
+    ...chain,
+    { id: "skip", title: "no receipt", state: "review" },
+    ...["paused", "cancelled", "blocked"].flatMap((state) => [
+      {
+        id: state,
+        title: state,
+        state,
+        ...(state === "blocked" ? { blocker: "testing" } : {}),
+      },
+      {
+        id: state + "-leaf",
+        title: "test",
+        state: "review",
+        parent: state,
+        evidence: "receipt",
+      },
+    ]),
+    {
+      id: "issue",
+      title: "unresolved",
+      state: "review",
+      issues: "regression",
+      evidence: "receipt",
+    },
+    {
+      id: "downstream",
+      title: "test",
+      state: "review",
+      evidence: "receipt",
+      deps: ["paused-leaf"],
+    },
+  ]);
+  const preview = (candidates) => query(db, id, { view: "check", candidates });
+  const ids = chain.map((t) => t.id),
+    before = snapshot(db, id);
+  assert.deepEqual(preview().eligible, ids);
+  assert.deepEqual(preview(ids).eligible, ids);
+  assert.deepEqual(preview([]).eligible, []);
+  const targeted = (targets) => query(db, id, { view: "check", targets });
+  assert.deepEqual(targeted(["k119", "k119", "skip"]).eligible, ["k119"]);
+  assert.equal(targeted(["skip"]).held[0].reason, "not_candidate");
+  assert.deepEqual(targeted([]).eligible, []);
+  assert.throws(() => targeted(["no-id"]), /未找到/);
+  assert.throws(() => targeted(["paused"]), /末级/);
+  assert.throws(() => targeted("k119"), /5000/);
+  assert.deepEqual(
+    preview()
+      .held.map((t) => t.id)
+      .sort(),
+    ["blocked-leaf", "downstream", "issue", "paused-leaf"],
+  );
+  assert.throws(() => preview(Array(5001).fill("k1")), /5000/);
+  assert.deepEqual(snapshot(db, id), before);
+  update(db, id, [{ id: "k80", version: 1, state: "todo", evidence: "" }]);
+  assert.deepEqual(preview().eligible, ids.slice(0, 80));
+  assert.deepEqual(targeted(["k119"]).held[0].waitingFor, ["k118"]);
+  assert.equal(
+    query(db, id, { view: "handoff", offset: 119, limit: 1 }).items[0]
+      .hasReviewEvidence,
+    true,
+  );
+  db.close();
+});
+test("an external batch count rejects omissions and duplicates before project or task writes", async () => {
+  const { call } = await import("../context.mjs");
+  const db = open(),
+    path = mkdtempSync(join(root, "batch-"));
+  const batch = Array.from({ length: 60 }, (_, i) => ({
+    id: String(251 + i),
+    title: "Job " + (251 + i),
+  }));
+  const send = (changes, expectedCount = 60) =>
+    call(db, { path, agent: "test", changes, expectedCount });
+  assert.throws(() => send(batch.filter((t) => t.id !== "289")), /59/);
+  assert.equal(call(db, { path }).initialized, false);
+  send(batch);
+  const original = call(db, { path, view: "summary" });
+  assert.throws(() => send([batch[0], batch[0]], 2), /重复/);
+  assert.throws(() => send([{ title: "no ID" }], 1), /ID/);
+  assert.throws(() => send(batch, "60"), /整数/);
+  assert.deepEqual(call(db, { path, view: "summary" }), original);
+  db.close();
+});

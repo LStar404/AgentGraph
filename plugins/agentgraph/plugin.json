@@ -3,7 +3,7 @@
   "name": "agentgraph",
   "repository": "https://github.com/makerY666/AgentGraph",
   "license": "MIT",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "跨对话追踪交付，展开任务分支、排查阻塞并核对变更影响",
   "extensions": {
     "com.openai": {

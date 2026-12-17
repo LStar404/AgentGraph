@@ -24,6 +24,20 @@ AgentGraph keeps the target, acceptance criteria, blockers and next steps togeth
 
 [Task tree](#task-tree) · [Dependency graph](#dependency-graph) · [Codex CLI](#codex-cli)
 
+## What survives a handoff?
+
+**95.1% fewer input tokens for GPT-6.2 Sol across 64 scheduling decisions.** With full 120–2,400-job tables, Sol used 807,658 input tokens and returned 62 correct dispatch lists. Filtering to ready tasks in AgentGraph and attaching their resource needs in the test driver took 39,655 input tokens with 63 correct lists. The test assumes an existing graph and excludes setup, upkeep and host overhead.
+
+We combined public PSPLIB and WfCommons dependencies into four graphs of 343–550 jobs. Each ran for 48 handoffs with simulated retests, revoked evidence and changing prerequisites. The model returned its edits and its own release list in one response. AgentGraph checked those same edits locally. A single wrong ID among the 24 requested jobs failed the round.
+
+| Exact rounds | Model calculation | AgentGraph preview |
+| --- | ---: | ---: |
+| GPT-6.2 Sol | 190/192 | 192/192 |
+| GPT-6 Luna | 78/192 | 191/192 |
+| HY4 Flash (thinking off) | 17/192 | 169/192 |
+
+Sol already performed well. In a separate 8-round test, DeepSeek V4.1 Flash scored 118/120 and 120/120 respectively after retries. Missing records can still propagate. On a 310-job workflow Luna omitted job 289. If you have an independent count, pass `expectedCount` to catch incomplete batches. These adapted tests measure specific decisions. They do not establish end-to-end coding gains. [Scoring, retries and offline replay](../VALIDATION.md) (Chinese).
+
 ## Review the right change
 
 Open the repository review in a project. Mark a README typo as unrelated and an earlier code change stays pending. Undo the mark without changing any task’s timestamp, evidence or delivery count. If a runbook referenced in a task changes, open the linked task to decide whether the evidence still holds.

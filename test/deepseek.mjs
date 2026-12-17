@@ -52,17 +52,21 @@ function mount() {
   });
   const staleRoute = route;
   return {
-    preview: () =>
+    preview: (targets) =>
       tool.execute(
-        { view: "check", candidates: JSON.stringify(["a"]) },
+        {
+          view: "check",
+          candidates: JSON.stringify(["a"]),
+          targets: JSON.stringify(targets),
+        },
         {
           agent: { session: {}, id: "fixture" },
           signal: new AbortController().signal,
         },
       ),
-    write: (changes) =>
+    write: (changes, expectedCount) =>
       tool.execute(
-        { changes: JSON.stringify(changes) },
+        { changes: JSON.stringify(changes), expectedCount },
         {
           agent: { session: {}, id: "fixture" },
           signal: new AbortController().signal,
@@ -107,6 +111,11 @@ try {
   await app.write([{ id: "a", title: "潮位校准", state: "active" }]);
   await page.getByText("潮位校准").waitFor();
   assert.deepEqual(JSON.parse(await app.preview()).eligible, ["a"]);
+  assert.deepEqual(JSON.parse(await app.preview([])).eligible, []);
+  await assert.rejects(
+    app.write([{ id: "a", version: 1, checkpoint: "omission" }], 2),
+    /独立 ID/,
+  );
   await page.getByText("交付 0 / 1").waitFor();
   writeFileSync(join(folder, "PROGRESS.md"), "new local activity");
   await page.locator(".overview-row").first().click();
