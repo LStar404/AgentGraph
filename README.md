@@ -39,6 +39,8 @@ AgentGraph 在 **Codex、Antigravity 和 DeepSeek Harness** 中保留本地任�
 | GPT-6 Luna | 78/192 | **191/192** |
 | HY4 Flash（非思考） | 17/192 | **169/192** |
 
+**在 DeepSeek Harness 内也做了同题验证。** 通过 OpenCode Go 调用 DeepSeek V4.1 Flash，32 轮里模型直接列对了 1 次。测试程序把同一回答中的变更交给已安装的 AgentGraph，预检列对了 **23 次**。剩下 9 次仍有误。插件能沿着依赖关系重算，无法替模型补回遗漏的事实。[五组同题、失败记录与公开编程题校准](VALIDATION.md)
+
 另一次 16 轮独立交接中，Sol 从 47/48 到 48/48，Luna 从 43/48 到 48/48。两者都减少了生成交接笔记的输出，读取任务表的输入有所增加。DeepSeek V4.1 Flash 在单图 8 轮实验里，补齐超长或格式不完整的回答后，从 118/120 到 120/120。
 
 **记录也会出错。** 一次 310 项测试里，Luna 漏记了第 289 项，后面的预检也跟着漏报。现在有独立清单时，可以让插件在写入前核对批量变更的数量。
@@ -136,7 +138,7 @@ Windows 用户还可下载 [自带 Node 的 x64 包](https://github.com/makerY66
 **DeepSeek Harness 桌面版**（已在 Windows 0.3.0-rc.3 实测）
 
 1. 下载 [AgentGraph-DeepSeek.tgz](https://github.com/makerY666/AgentGraph/releases/latest/download/AgentGraph-DeepSeek.tgz)，无需解压。打开左栏「插件」，点「添加插件」旁的下拉箭头，选择「安装第三方插件」。
-2. 把压缩包的完整本地路径粘贴到「包名或地址」，点「安装」，确认版本为 **1.5.6** 或更新版本，再点「立即启用」。如果旧版 1.5.3 点开只显示 `{}`，请在插件详情中先卸载旧插件，保留任务数据库，再装新版。
+2. 把压缩包的完整本地路径粘贴到「包名或地址」，点「安装」，确认版本为 **1.6.2** 或更新版本，再点「立即启用」。如果旧版 1.5.3 点开只显示 `{}`，请在插件详情中先卸载旧插件，保留任务数据库，再装新版。
 3. 点左栏 **AgentGraph** 看总览。已有项目会话的输入框下方约每 3 秒检查一次进度，点击进入对应项目。空白新会话可能还没有进度栏。同一工作区的多个会话共用任务树。想分别追踪不同项目，请在 DSH 里为每个项目选择自己的工作区。
 4. 在「插件 → 已安装插件」里切换 **dsh-agentgraph**。停用后侧栏入口、进度栏和工具一起卸载，重新启用保留进度。
 
@@ -145,6 +147,8 @@ Windows 用户还可下载 [自带 Node 的 x64 包](https://github.com/makerY66
 ```sh
 dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 ```
+
+**无界面模式** 单独运行 `dsh plugin --profile headless add ./AgentGraph-DeepSeek.tgz`，在新会话里使用 `agentgraph`。切换模式不需要安装其他界面。升级时，如果显示已是最新版却仍加载旧代码，先核验下载包，再给本地压缩包加上版本号，用新文件名重新安装。
 
 </details>
 

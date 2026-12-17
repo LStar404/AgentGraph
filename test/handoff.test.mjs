@@ -135,6 +135,15 @@ test("preview across pages keeps review evidence, excludes cancelled branches, h
   assert.deepEqual(preview().eligible, ids);
   assert.deepEqual(preview(ids).eligible, ids);
   assert.deepEqual(preview([]).eligible, []);
+  const pick = (targets) => query(db, id, { view: "handoff", targets });
+  assert.deepEqual(pick([]).items, []);
+  assert.throws(() => pick(["k119", "missing"]), /未找到/);
+  assert.deepEqual(
+    pick(["k119", "k0", "k119"]).items.map((t) => t.id),
+    ["k119", "k0"],
+  );
+  assert.deepEqual(pick(["k119"]).items[0].deps, ["k118"]);
+  assert.equal(pick(["k119"]).revision, preview().revision);
   const targeted = (targets) => query(db, id, { view: "check", targets });
   assert.deepEqual(targeted(["k119", "k119", "skip"]).eligible, ["k119"]);
   assert.equal(targeted(["skip"]).held[0].reason, "not_candidate");

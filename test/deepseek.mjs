@@ -29,10 +29,14 @@ writeFileSync(
 );
 const { apply } = await import(pathToFileURL(join(base, "package/index.js")));
 let route;
-function mount() {
+function mount(panel = true) {
   const dispose = [];
   let tool;
   apply({
+    inject(names, fn) {
+      assert.deepEqual(names, ["webServer", "workspaceRegistry"]);
+      if (panel) fn(this);
+    },
     effect: (fn) => dispose.push(fn()),
     tools: {
       register: (definition) => {
@@ -52,6 +56,13 @@ function mount() {
   });
   const staleRoute = route;
   return {
+    read: async (args) =>
+      JSON.parse(
+        await tool.execute(args, {
+          agent: { session: {}, id: "fixture" },
+          signal: new AbortController().signal,
+        }),
+      ),
     preview: (targets) =>
       tool.execute(
         {
@@ -158,8 +169,24 @@ try {
   await page.getByText("交付 1 / 1").waitFor();
   await app.write([{ id: "b", title: "恢复后新增", state: "active" }]);
   await page.getByText("交付 1 / 2").waitFor();
+  app.shutdown();
+  const cli = mount(false);
+  assert.equal(route, null);
+  const handoff = { view: "handoff", targets: '["b","a","b"]', limit: 1 };
+  const first = await cli.read(handoff);
+  const second = await cli.read({ ...handoff, offset: 1 });
+  assert.equal(first.total, 2);
+  assert.equal(first.items[0].id, "b");
+  assert.equal(second.items[0].id, "a");
+  assert.equal(first.revision, second.revision);
+  assert.equal((await cli.read({ view: "ready" })).total, 0);
+  await assert.rejects(cli.read({ ...handoff, offset: -1 }), /非负/);
+  await cli.write([{ id: "b", version: 1, checkpoint: "resumed" }]);
+  assert.notEqual((await cli.read(handoff)).revision, first.revision);
+  cli.shutdown();
+  await assert.rejects(cli.read(handoff), /停用/);
   console.log(
-    "PASS DSH desktop forwarding, Web, live UI, stale tool and handler, resume",
+    "PASS DSH headless pagination, desktop forwarding, Web, live UI, stale tool and handler, resume",
   );
 } finally {
   await browser.close();

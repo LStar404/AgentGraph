@@ -265,6 +265,7 @@ export async function stress(dir, { group, count = 48 }, ask) {
     scores.push({
       step,
       invalid,
+      preview:[...got],
       full: JSON.stringify(full).length,
       selected: JSON.stringify(selected).length,
       size: want.size,

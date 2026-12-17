@@ -32,12 +32,15 @@ node cli.mjs backup snapshot.sqlite
 
 ## 交接与依赖预检
 
+只需要几项依赖时，用 `handoff` 加 `targets`，按给定顺序去重后分页。每页默认 12 项，最多 100 项。分页过程中若 `revision` 改变，请重新读取，避免混用旧记录。DeepSeek Harness 的 `targets` 需要传 JSON 数组字符串。
+
 在同一项目调用 `graph_read` 时，传入工作区绝对路径 `path`。下列示例省略该字段。
 
 | 参数 | 用途 |
 | --- | --- |
 | `{}` | 优先显示手头任务、验收条件、卡点和下一步。长字段可能被截断，按 ID 取原文。 |
 | `{"view":"ready","limit":20}` | 只列当前就绪且尚未分配的末级任务。用返回的 total 判断是否翻页，需要资源和验收信息时再按 ID 取详情。 |
+| `{"view":"handoff","targets":["forecast","replay"]}` | 只读两条记录，保留其直接依赖和版本。 |
 | `{"view":"handoff","offset":0,"limit":12}` | 分页取直接依赖、仍在等待的任务、版本和检查点，避免对每项分别请求。 |
 | `{"view":"check","targets":["forecast"]}` | 在全图预检有证据的待验证任务，只返回 forecast 的结果。未列入候选且尚未完成时，原因是 not_candidate。 |
 | `{"view":"check","candidates":["replay","forecast"]}` | 假设两个末级任务本身均已通过，按当前依赖图预检能否一同交付。 |

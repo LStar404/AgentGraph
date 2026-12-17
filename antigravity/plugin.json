@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agentgraph",
   "displayName": "AgentGraph",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "从插件页或对话侧栏打开本地任务树，进度卡实时显示交付、阻塞和当前工作。",
   "logo": "assets/icon.svg",
   "suggestedPrompts": [

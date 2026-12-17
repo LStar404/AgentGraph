@@ -1,0 +1,248 @@
+{
+  "upstream": "Aider-AI/polyglot-benchmark@7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f",
+  "scores": {
+    "bowling": {
+      "tests": 30,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        30
+      ],
+      "dsh-deepseek": [
+        0,
+        0
+      ],
+      "gpt-6-luna": [
+        30
+      ],
+      "gpt-6.2-sol": [
+        30
+      ],
+      "hy4-flash": [
+        13,
+        26
+      ]
+    },
+    "book-store": {
+      "tests": 17,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        17
+      ],
+      "dsh-deepseek": [
+        17
+      ],
+      "gpt-6-luna": [
+        17
+      ],
+      "gpt-6.2-sol": [
+        17
+      ],
+      "hy4-flash": [
+        17
+      ]
+    },
+    "connect": {
+      "tests": 10,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        10
+      ],
+      "dsh-deepseek": [
+        10
+      ],
+      "gpt-6-luna": [
+        10
+      ],
+      "gpt-6.2-sol": [
+        10
+      ],
+      "hy4-flash": [
+        8,
+        0
+      ]
+    },
+    "forth": {
+      "tests": 49,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        0,
+        0
+      ],
+      "dsh-deepseek": [
+        0,
+        0
+      ],
+      "gpt-6-luna": [
+        45,
+        49
+      ],
+      "gpt-6.2-sol": [
+        49
+      ],
+      "hy4-flash": [
+        49
+      ]
+    },
+    "go-counting": {
+      "tests": 11,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        10,
+        11
+      ],
+      "dsh-deepseek": [
+        0,
+        7
+      ],
+      "gpt-6-luna": [
+        11
+      ],
+      "gpt-6.2-sol": [
+        11
+      ],
+      "hy4-flash": [
+        7,
+        8
+      ]
+    },
+    "grade-school": {
+      "tests": 10,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        10
+      ],
+      "dsh-deepseek": [
+        10
+      ],
+      "gpt-6-luna": [
+        10
+      ],
+      "gpt-6.2-sol": [
+        10
+      ],
+      "hy4-flash": [
+        10
+      ]
+    },
+    "rectangles": {
+      "tests": 14,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        14
+      ],
+      "dsh-deepseek": [
+        11,
+        0
+      ],
+      "gpt-6-luna": [
+        14
+      ],
+      "gpt-6.2-sol": [
+        14
+      ],
+      "hy4-flash": [
+        3,
+        14
+      ]
+    },
+    "poker": {
+      "tests": 28,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        28
+      ],
+      "dsh-deepseek": [
+        28
+      ],
+      "gpt-6-luna": [
+        28
+      ],
+      "gpt-6.2-sol": [
+        28
+      ],
+      "hy4-flash": [
+        1,
+        28
+      ]
+    },
+    "rest-api": {
+      "tests": 9,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        2,
+        3
+      ],
+      "dsh-deepseek": [
+        9
+      ],
+      "gpt-6-luna": [
+        9
+      ],
+      "gpt-6.2-sol": [
+        9
+      ],
+      "hy4-flash": [
+        9
+      ]
+    },
+    "simple-linked-list": {
+      "tests": 23,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        23
+      ],
+      "dsh-deepseek": [
+        23
+      ],
+      "gpt-6-luna": [
+        23
+      ],
+      "gpt-6.2-sol": [
+        23
+      ],
+      "hy4-flash": [
+        23
+      ]
+    },
+    "killer-sudoku-helper": {
+      "tests": 13,
+      "starter": 0,
+      "deepseek-v4.1-flash": [
+        13
+      ],
+      "dsh-deepseek": [
+        13
+      ],
+      "gpt-6-luna": [
+        0,
+        13
+      ],
+      "gpt-6.2-sol": [
+        13
+      ],
+      "hy4-flash": [
+        13
+      ]
+    },
+    "two-bucket": {
+      "tests": 10,
+      "starter": 3,
+      "deepseek-v4.1-flash": [
+        10
+      ],
+      "dsh-deepseek": [
+        10
+      ],
+      "gpt-6-luna": [
+        10
+      ],
+      "gpt-6.2-sol": [
+        10
+      ],
+      "hy4-flash": [
+        7,
+        7
+      ]
+    }
+  }
+}

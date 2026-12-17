@@ -30,6 +30,8 @@ PSPLIB と WfCommons の公開データから 343～550 件の作業を含む依
 | GPT-6 Luna | 78/192 | 191/192 |
 | HY4 Flash（思考モード無効） | 17/192 | 169/192 |
 
+DeepSeek Harness で OpenCode Go の DeepSeek V4.1 Flash を使うと、32 回のうちモデルが正しい一覧を返したのは 1 回でした。同じ回答に含まれる変更をテスト用プログラムがプラグインに渡すと、23 回正解しました。ツールを必ず使う条件での結果です。残り 9 回には誤りがありました。
+
 Sol は元々の正解率が高く、差は 2 回でした。別の 8 回の引き継ぎテストで、DeepSeek V4.1 Flash は再試行を含めて 118/120 から 120/120 になりました。入力漏れは後続の判断に影響します。これらの結果だけでは、ソフトウェア開発全体への効果は判断できません。[失敗例と再現手順（中国語）](../VALIDATION.md)
 
 ```mermaid
@@ -92,6 +94,8 @@ codex plugin add agentgraph@agentgraph-local
 ```sh
 dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 ```
+
+画面のない環境では `dsh plugin --profile headless add ./AgentGraph-DeepSeek.tgz` を実行します。更新時に古いパッケージが使われる場合は、検証済みのファイル名にバージョンを付けて再インストールしてください。
 
 </details>
 

@@ -36,6 +36,8 @@ We combined public PSPLIB and WfCommons dependencies into four graphs of 343–5
 | GPT-6 Luna | 78/192 | 191/192 |
 | HY4 Flash (thinking off) | 17/192 | 169/192 |
 
+In DeepSeek Harness, DeepSeek V4.1 Flash via OpenCode Go got 1 of 32 release lists exactly right. The test driver applied the edits from those same answers through the installed plugin. The preview got 23 right. This measures dependency checking under forced tool use. Nine lists still contained errors.
+
 Sol already performed well. In a separate 8-round test, DeepSeek V4.1 Flash scored 118/120 and 120/120 respectively after retries. Missing records can still propagate. On a 310-job workflow Luna omitted job 289. If you have an independent count, pass `expectedCount` to catch incomplete batches. These adapted tests measure specific decisions. They do not establish end-to-end coding gains. [Scoring, retries and offline replay](../VALIDATION.md) (Chinese).
 
 ## Review the right change
@@ -88,6 +90,8 @@ For the separate Web profile, run this command in your downloads folder.
 ```sh
 dsh plugin --profile web add ./AgentGraph-DeepSeek.tgz
 ```
+
+For headless sessions, run `dsh plugin --profile headless add ./AgentGraph-DeepSeek.tgz`. If an upgrade reuses a cached package, give the verified archive a versioned filename and install from the new path.
 
 </details>
 

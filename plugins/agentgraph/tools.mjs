@@ -30,7 +30,7 @@ export const tools = [
         type: "array",
         items: str,
         description:
-          "check: return only these leaf IDs, keeping all prerequisite checks.",
+          "handoff: fetch these IDs in order. check: report these leaves with full prerequisite checks.",
       },
       candidates: {
         type: "array",

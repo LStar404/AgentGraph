@@ -43,6 +43,13 @@ export function query(db, p, a, who) {
     handoff: t.handoff?.slice(0, 200),
   });
   if (a.view === "history") return history(db, p, a.id || "", limit, a.before);
+  function selected() {
+    check(
+      Array.isArray(a.targets) && a.targets.length <= 5000,
+      "请提供最多 5000 个目标任务 ID",
+    );
+    return [...new Set(a.targets)].map(get);
+  }
   if (a.view === "check") {
     // An omitted list previews recorded review evidence, never an implied pass
     // for every open task. An explicit [] is deliberately empty.
@@ -65,11 +72,7 @@ export function query(db, p, a, who) {
     const candidates = [...new Set(ids)].map(get);
     let report = candidates;
     if (a.targets !== undefined) {
-      check(
-        Array.isArray(a.targets) && a.targets.length <= 5000,
-        "请提供最多 5000 个目标任务 ID",
-      );
-      report = [...new Set(a.targets)].map(get);
+      report = selected();
       for (const t of report)
         check(!t.children.length, "请提供末级任务 " + t.id);
     }
@@ -202,10 +205,12 @@ export function query(db, p, a, who) {
       ...(human.length && { human }),
     };
   }
-  if (a.view === "handoff")
+  if (a.view === "handoff") {
+    const rows = a.targets === undefined ? tasks : selected();
     return {
-      total: tasks.length,
-      items: page(tasks).map((t) => ({
+      revision,
+      total: rows.length,
+      items: page(rows).map((t) => ({
         ...brief(t),
         deps: t.deps,
         ...(t.state === "review" && t.evidence && { hasReviewEvidence: true }),
@@ -216,6 +221,7 @@ export function query(db, p, a, who) {
         acceptance: t.acceptance?.slice(0, 120),
       })),
     };
+  }
   if (a.view !== "summary") {
     const results = {
       ready: available,
@@ -230,7 +236,7 @@ export function query(db, p, a, who) {
       ),
     }[a.view];
     check(results, "未知视图");
-    return { total: results.length, items: page(results).map(brief) };
+    return { revision, total: results.length, items: page(results).map(brief) };
   }
   const recent = history(db, p, "", 100);
   return {
