@@ -3,9 +3,7 @@
 </p>
 <h1 align="center">AgentGraph</h1>
 
-[![HOL Guard](https://hol.org/api/registry/badges/plugin?slug=makery666%2Fagentgraph&metric=release&format=svg)](https://hol.org/registry/plugins/makery666%2Fagentgraph?utm_source=hol_marketplace&utm_medium=plugins_badge&utm_campaign=plugins&utm_content=makery666%2Fagentgraph&ref=plugin-author-17eea9bb)
-
-<p align="center"><strong>在 Codex、Antigravity 和 DeepSeek Harness 里追踪项目交付</strong></p>
+<p align="center"><strong>跨对话追踪交付，沿任务分支找到阻塞和验收证据</strong></p>
 <p align="center">
   <strong>简体中文</strong> · <a href="docs/english.md">English</a> · <a href="docs/japanese.md">日本語</a>
 </p>
@@ -17,11 +15,27 @@
   <a href="LICENSE">MIT</a>
 </p>
 
-**仓库多了 3 个提交，交付进度怎么还停在原地？** 可能是助手漏记了进度，也可能是代码已经合并，回放测试还没通过。AgentGraph 把任务依赖、验收记录和完成数放在一张本地任务图里，方便你决定该补记录，还是先解决阻塞。
+**开发到第十个对话，下一位助手怎么知道还差哪一步？** 例如，海岸预报项目已经完成 28 项交付。校准和回放都显示 2/4，展开分支后就能看到，回放一直等着两个站点的原始时间戳。即使校准完成，下游评估也得继续等。
 
-[![模拟提交后完成数保持不变，补齐历史数据并完成校准后，预报评估解锁](docs/images/handoff-zh.gif)](https://makery666.github.io/AgentGraph/?lang=zh#demo)
+AgentGraph 在 **Codex、Antigravity 和 DeepSeek Harness** 中保留本地任务树。把目标、依赖、验收条件和下一步放在同一项任务里，切换对话后可以按编号接着查。各平台独立保存进度。
+
+[![展开历史回放分支，查看阻塞记录和验收条件，跟随依赖解锁预报评估](docs/images/handoff-zh.gif)](https://makery666.github.io/AgentGraph/?lang=zh#demo)
+
+*真实插件界面，虚构项目。展开分支 → 查看交接 → 跟踪依赖。两组验证先后通过，交付从 28/64 变为 32/64。*
 
 [查看任务树](#任务树) · [查看依赖图](#依赖图) · [在终端查看](#codex-cli) · [复制安装提示词](#复制给你的助手)
+
+## 哪些变更需要重新核对？
+
+在项目页点 **核对仓库活动**。举例来说，同一上午有三次提交。
+
+| 变更 | 看板上的操作 | 对交付的影响 |
+| --- | --- | --- |
+| 回放程序改了时间窗口 | 点关联任务，查上次回放证据 | 仍待核对 |
+| README 修了错别字 | 点「标为无关」，也可撤销 | 只消除这一次提醒，上一条仍保留 |
+| 任务引用的接口文档改了时区约定 | 回到对应任务，判断是否需要复测或重新打开 | 补充证据之后再验收 |
+
+助手可以在任务的 `files`、`acceptance` 或 `evidence` 写下仓库相对路径，如 `docs/replay.md`。路径匹配只表示可能有关，插件不解读文档语义。找不到关联时，只提示项目有活动。标为无关不会改任务时间、版本、证据或完成数。
 
 ## 快速安装
 
@@ -164,6 +178,8 @@ $agentgraph:progress B4
 
 ### 任务树
 
+在进度图点节点边缘的 **＋ / −** 可以展开或折叠一条分支。在任务树点行首箭头，只展开关心的工作包。也可以用 Tab 聚焦按钮，再按 Enter 或空格切换。
+
 **同样是 2/4，为什么一项还在做，另一项已经卡住？** 展开「潮位预报引擎」，可以看到建模组仍在校准潮位，数据组的历史回放却缺少两个站点的时间戳。选中 `B3-3` 后，右侧给出负责人、已核对的 10 个站点、补齐数据后的重跑步骤和验收标准。
 
 ![展开工作包，对比两项 2/4 的工作并查看 B3-3 的阻塞原因和验收标准](docs/images/tasks.png)
@@ -188,14 +204,14 @@ $agentgraph:progress B4
 
 **谁来更新进度？** 任务由你或助手写入，总览与任务图约每 2 秒检查一次。比如改完了导入器，还有两条兼容性测试待跑，助手可以写下这个检查点，交付数保持不变。下个会话接着做时，能看到已经验证到哪一步。
 
-**代码变了，进度为什么没变？** Codex 总览和项目详情会对照任务时间与本地仓库活动。比如你看到「任务更新后有 3 次提交，待核对」，可以点开活动记录，确认助手是否补了测试结果。提交、文件变动和进度文档更新都不会自动增加交付数，无关改动也可能触发提示。
+**怎么接手长任务？** 默认读取一小段交接摘要，保留当前目标、验收条件、阻塞与下一步。助手需要核对多项任务时可以分页读取依赖，在写入前预检哪些末级任务仍受阻。预检不运行测试，也不会修改交付数。[查看接口示例](docs/reference.md#交接与依赖预检) · [对照实验与局限](VALIDATION.md)
 
 **长对话怎么跟进？** 在 Codex 的 [Hooks 设置](https://learn.chatgpt.com/docs/hooks) 中审核并启用插件提醒。持续使用工具时，约 150 秒没有新检查点会触发提醒。子任务单独记录，主会话仍需回报自己的进展。提醒依赖宿主投递和助手响应，不会另开定时模型任务。
 
 <details>
 <summary><strong>查看检查频率与可选提醒</strong></summary>
 
-按提交时间比对最近 100 条 Git 记录。已跟踪文件约每 12 秒检查一次，修改时间最多取 80 个文件，未跟踪文件不计入数量。提醒不保存提示词或会话原文。
+最多检查最近 100 条 Git 提交和 80 个有改动的已跟踪文件的修改时间。项目页约每 4.5 秒读取活动，工作区文件列表会短暂缓存。已关联的变更对照各任务的更新时间，未关联的变更对照项目最后一次任务更新。部分进度文档也会单独检查。Git 时间精度、未跟踪文件、重写历史和扫描上限都可能导致遗漏。提醒不保存提示词或会话原文。
 
 升级前就已打开的对话可能缺少工具。插件已启用、项目已登记且宿主提供会话标识时，助手可用[内置会话入口](docs/reference.md#会话恢复)继续记录。权限被拒绝、停用插件或缺少会话标识时不会走这个入口。若旧会话没有加载提醒和工具，请重新打开会话，或手动记录检查点。
 
@@ -249,5 +265,7 @@ node test/site.mjs
 反馈问题时请注明宿主版本、操作系统、复现步骤和预期结果，截图请遮盖真实项目名与个人信息。
 
 ## 许可与反馈
+
+[![HOL Guard](https://hol.org/api/registry/badges/plugin?slug=makery666%2Fagentgraph&metric=release&format=svg)](https://hol.org/registry/plugins/makery666%2Fagentgraph?utm_source=hol_marketplace&utm_medium=plugins_badge&utm_campaign=plugins&utm_content=makery666%2Fagentgraph&ref=plugin-author-17eea9bb)
 
 AgentGraph 自有代码采用 [MIT 许可](LICENSE)。第三方依赖保留各自的许可声明。涉及敏感数据的问题请按[私下报告说明](SECURITY.md)反馈。

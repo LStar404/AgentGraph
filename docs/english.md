@@ -14,11 +14,21 @@
   <a href="../LICENSE">MIT</a>
 </p>
 
-**Three new commits. Zero new deliverables.** Did the agent forget to update the plan, or is a test still blocked? AgentGraph puts dependencies, completion evidence and delivery counts in a local task graph so you can decide what needs attention.
+**The next session starts with 28 of 64 deliverables complete. Where should it pick up?** Two work packages show 2/4. Expand the branches and you’ll see that calibration can continue, while replay needs timestamps from two stations. Forecast evaluation depends on both.
 
-[![Simulating a commit leaves the count unchanged. Restoring the replay and calibrating tides unlocks evaluation.](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
+AgentGraph keeps the target, acceptance criteria, blockers and next steps together in a local task tree. Open a task by ID across conversations within the same host. Each host has its own store.
+
+[![Expand the replay branch, inspect the handoff and follow both dependencies until evaluation unlocks](images/handoff-en.gif)](https://makery666.github.io/AgentGraph/?lang=en#demo)
+
+*Recorded in the plugin with a fictional project. The UI is in Chinese with English captions.*
 
 [Task tree](#task-tree) · [Dependency graph](#dependency-graph) · [Codex CLI](#codex-cli)
+
+## Review the right change
+
+Open the repository review in a project. Mark a README typo as unrelated and an earlier code change stays pending. Undo the mark without changing any task’s timestamp, evidence or delivery count. If a runbook referenced in a task changes, open the linked task to decide whether the evidence still holds.
+
+Record exact repository-relative paths in `files`, `acceptance` or `evidence`. Matching paths suggest a review. Unknown changes get a project-level cue. The plugin does not interpret document contents.
 
 ## Quick start
 
@@ -102,6 +112,8 @@ The three screenshots show the same fictional project in the plugin’s Chinese 
 
 ### Task tree
 
+Use **+ / −** on a graph node or the arrow beside a tree row to expand one branch at a time. Keyboard users can focus a toggle with Tab and press Enter or Space.
+
 Calibration and replay both show **2/4**. Expand them and the difference becomes clear. The modeling team can continue calibration, while the data team needs missing timestamps from two stations. Selecting B3-3 reveals who owns it, the ten stations already checked and the exact criteria for the next run.
 
 ![Two equally complete work packages with different blockers and a selected task's acceptance criteria](images/tasks.png)
@@ -120,7 +132,9 @@ Follow the two arrows into B4. Even if calibration finishes today, the replay st
 
 ## Updates and privacy
 
-The dashboard checks for task writes about every two seconds. The Codex overview and project view flag commits or tracked edits newer than the last task update. The comparison uses the latest 100 commits. An unrelated edit can trigger a reminder. A commit never closes a task automatically.
+The dashboard checks for task writes about every two seconds. Activity review covers up to 100 recent commits and modification times for up to 80 tracked changes. Linked activity is compared with each referenced task. Unmatched activity uses the latest project task update. Scans can miss changes. No commit closes a task.
+
+The default read returns a compact handoff. Use `view: "handoff"` for a page of dependencies or `view: "check"` with candidate leaf IDs for a read-only preview. The preview cannot validate test results or accept work.
 
 Long sessions can lose track of a checkpoint after a handoff. Review the optional [Codex hooks](https://learn.chatgpt.com/docs/hooks) to enable reminders during tool use. After about 150 seconds without a checkpoint, the plugin can prompt that session to report progress. Child updates count separately. Delivery depends on the host and the assistant. No scheduled model calls are added. If an older conversation has neither the tools nor the hooks, reopen it or record a checkpoint manually.
 

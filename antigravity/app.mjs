@@ -9,7 +9,7 @@ import {
   update,
   token,
 } from "./graph.mjs";
-import { viewData, createLocal } from "./server.mjs";
+import { viewData, createLocal, reviewActivity } from "./server.mjs";
 import { call } from "./context.mjs";
 import { tools } from "./tools.mjs";
 import { registerProjects } from "./projects.mjs";
@@ -85,7 +85,7 @@ const list = [
     description: "Apply a manual change from the AgentGraph editor.",
     inputSchema: schema(
       {
-        route: { enum: ["projects", "update"], type: "string" },
+        route: { enum: ["projects", "update", "review"], type: "string" },
         body: { type: "object" },
       },
       ["route", "body"],
@@ -98,12 +98,13 @@ const data = (route) => {
   if (route === "overview") registerProjects(db);
   return viewData(db, cache, route);
 };
-function invoke({ name, arguments: a = {} }) {
+async function invoke({ name, arguments: a = {} }) {
   requireEnabled();
   db ??= open();
   if (name === "graph_view_data" || name === "graph_view_edit") {
     let value;
-    if (name === "graph_view_data") value = data(a.route);
+    if (name === "graph_view_data") value = await data(a.route);
+    else if (a.route === "review") value = await reviewActivity(db, a.body);
     else if (a.route === "projects") value = createLocal(db, a.body);
     else if (a.route === "update")
       value = update(db, a.body.id, a.body.changes, "user");
@@ -163,7 +164,7 @@ function html(i) {
     "</body></html>"
   );
 }
-function handle(method, p) {
+async function handle(method, p) {
   switch (method) {
     case "initialize":
       return {
@@ -202,7 +203,7 @@ function handle(method, p) {
       return { tools: list };
     case "tools/call":
       try {
-        return invoke(p);
+        return await invoke(p);
       } catch (e) {
         return { isError: true, content: content(e.message) };
       }
@@ -220,7 +221,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       JSON.stringify({
         jsonrpc: "2.0",
         id,
-        result: handle(req.method, req.params || {}),
+        result: await handle(req.method, req.params || {}),
       }),
     );
   } catch (e) {

@@ -65,10 +65,16 @@ try {
     await page.locator("nav").waitFor();
     // The graph node can mount before its animation style is applied.
     // Keep requiring the exact animation, but allow the UI to settle.
-    await page.waitForFunction(() => {
-      const icon = document.querySelector(".node .status.active svg");
-      return icon && getComputedStyle(icon).animationName === "agentgraph-spin";
-    }, undefined, { timeout: 8000 });
+    await page.waitForFunction(
+      () => {
+        const icon = document.querySelector(".node .status.active svg");
+        return (
+          icon && getComputedStyle(icon).animationName === "agentgraph-spin"
+        );
+      },
+      undefined,
+      { timeout: 8000 },
+    );
     assert.equal(await page.getByLabel("切换项目").inputValue(), main.id);
     assert.equal(page.url(), url + "&id=" + main.id);
     assert.ok(
@@ -92,6 +98,14 @@ try {
   detail.setDefaultTimeout(12000);
   await detail.goto(host + "/?id=" + main.id);
   await detail.locator(".sync-note").waitFor();
+  await detail.locator(".review-open").click();
+  await detail.getByRole("button", { name: "标为无关" }).click();
+  await detail.locator(".sync-note").waitFor({ state: "hidden" });
+  await detail.keyboard.press("Escape");
+  await detail.locator(".review-open").click();
+  await detail.getByRole("button", { name: "撤销标记" }).click();
+  await detail.locator(".sync-note").waitFor();
+  await detail.keyboard.press("Escape");
   update(db, main.id, [
     { id: "task", version: 1, checkpoint: "阶段成果已核对" },
   ]);

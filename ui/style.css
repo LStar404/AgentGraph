@@ -512,17 +512,17 @@ h1 {
 }
 .expand {
   position: absolute;
-  right: -10px;
+  right: -14px;
   top: 50%;
   transform: translateY(-50%);
   border-radius: 50%;
-  width: 20px;
-  height: 20px;
-  min-height: 20px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
   padding: 0;
   background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--soft);
+  border: 1px solid var(--soft);
+  color: var(--ink);
 }
 .expand:hover {
   background: var(--ink);
@@ -530,13 +530,13 @@ h1 {
 }
 .expand.left {
   right: auto;
-  left: -10px;
+  left: -14px;
 }
 .expand svg {
-  max-width: 13px;
+  stroke-width: 2.25;
 }
 .phase .expand {
-  right: calc(50% - 10px);
+  right: calc(50% - 14px);
   top: 100%;
 }
 .controls,
@@ -1187,7 +1187,10 @@ option {
 .station-anchor .expand {
   position: static;
   transform: none;
-  width: 32px;
+  width: auto;
+  font-size: 12px;
+  padding-inline: 6px;
+  gap: 4px;
   height: 32px;
   margin-right: 8px;
   flex: none;
@@ -1375,8 +1378,9 @@ option {
     padding: 10px;
   }
   .station-anchor .expand {
-    width: 28px;
-    height: 28px;
+    flex-direction: column;
+    height: 48px;
+    gap: 0;
     margin-right: 6px;
   }
 }

@@ -1,5 +1,6 @@
 import {
   snapshot,
+  derive,
   history,
   project,
   init,
@@ -22,9 +23,9 @@ export function query(db, p, a, who) {
     project: pr,
     tasks,
     critical,
-    history: recent,
+
     revision,
-  } = snapshot(db, p);
+  } = snapshot(db, p, true);
   const by = new Map(tasks.map((t) => [t.id, t]));
   const get = (id) => {
     check(by.has(id), "未找到 " + id);
@@ -42,6 +43,35 @@ export function query(db, p, a, who) {
     handoff: t.handoff?.slice(0, 200),
   });
   if (a.view === "history") return history(db, p, a.id || "", limit, a.before);
+  if (a.view === "check") {
+    check(
+      Array.isArray(a.candidates) && a.candidates.length <= 100,
+      "请提供最多 100 个候选任务 ID",
+    );
+    const candidates = [...new Set(a.candidates)].map(get);
+    // Work on the detached snapshot. A hypothetical pass never writes evidence.
+    const held = (t) =>
+      ["cancelled", "paused", "blocked"].includes(t.status) || !!t.issues;
+    for (const t of candidates) {
+      check(!t.children.length, "请提供末级任务 " + t.id);
+      if (!held(t)) t.state = "done";
+    }
+    derive(tasks);
+    return {
+      preview: true,
+      revision,
+      eligible: candidates
+        .filter((t) => !held(t) && t.status === "done")
+        .map((t) => t.id),
+      held: candidates
+        .filter((t) => held(t) || t.status !== "done")
+        .map((t) => ({
+          id: t.id,
+          waitingFor: t.waitingFor,
+          ...(held(t) && { reason: t.issues ? "issues" : t.status }),
+        })),
+    };
+  }
   if (a.id) {
     const t = get(a.id);
     let sub = t.children.map(get);
@@ -72,7 +102,82 @@ export function query(db, p, a, who) {
   const unfinished = tasks.filter(
     (t) => !["done", "cancelled"].includes(t.status),
   );
-  if (a.view && a.view !== "summary") {
+  if (!a.view || a.view === "focus") {
+    const clip = (v, n = 120) => (v?.length > n ? v.slice(0, n - 1) + "…" : v);
+    const pack = (t) => ({
+      id: t.id,
+      title: clip(t.title, 70),
+      status: t.status,
+      version: t.version,
+      ...(t.agent && t.agent !== who && { agent: clip(t.agent, 60) }),
+      ...Object.fromEntries(
+        [
+          "acceptance",
+          "constraints",
+          "blocker",
+          "checkpoint",
+          "next",
+          "handoff",
+          "issues",
+        ]
+          .filter((k) => t[k])
+          .map((k) => [k, clip(t[k])]),
+      ),
+      ...(t.waitingFor.length && { waitingFor: t.waitingFor.slice(0, 4) }),
+    });
+    const rank = (t) =>
+      ({ active: 0, blocked: 1, review: 2, ready: 3 })[t.status] ?? 4;
+    const queue = unfinished
+      .filter((t) => !t.children.length || t.blocker || t.state === "review")
+      .sort(
+        (a, b) =>
+          rank(a) - rank(b) ||
+          a.priority.localeCompare(b.priority) ||
+          b.updated.localeCompare(a.updated),
+      );
+    const mineList = queue.filter(mine).slice(0, 2);
+    const resume = queue
+      .filter(
+        (t) =>
+          !mineList.includes(t) &&
+          (t.checkpoint ||
+            t.handoff ||
+            t.blocker ||
+            t.status === "active" ||
+            t.status === "review"),
+      )
+      .slice(0, Math.max(1, 3 - mineList.length));
+    const ready = available.filter((t) => !resume.includes(t)).slice(0, 2);
+    const human = db
+      .prepare(
+        "SELECT task, json_extract(data,'$.title') title, json_extract(data,'$.reason') reason, seq FROM events WHERE p=? AND seq >= coalesce((SELECT seq FROM events WHERE p=? ORDER BY seq DESC LIMIT 1 OFFSET 99),0) AND json_extract(data,'$.actor')='user' ORDER BY seq DESC LIMIT 2",
+      )
+      .all(p, p)
+      .map((e) => [e.task, clip(e.title, 55), clip(e.reason, 80), e.seq]);
+    return {
+      goal: clip(pr.goal, 280),
+      revision,
+      open: unfinished.length,
+      mine: mineList.map(pack),
+      resume: resume.map(pack),
+      ready: ready.map(pack),
+      ...(human.length && { human }),
+    };
+  }
+  if (a.view === "handoff")
+    return {
+      total: tasks.length,
+      items: page(tasks).map((t) => ({
+        ...brief(t),
+        deps: t.deps,
+        ...(t.waitingFor.length && { waitingFor: t.waitingFor }),
+        checkpoint: t.checkpoint?.slice(0, 160),
+        next: t.next?.slice(0, 100),
+        blocker: t.blocker?.slice(0, 100),
+        acceptance: t.acceptance?.slice(0, 120),
+      })),
+    };
+  if (a.view !== "summary") {
     const results = {
       ready: available,
       open: unfinished,
@@ -88,6 +193,7 @@ export function query(db, p, a, who) {
     check(results, "未知视图");
     return { total: results.length, items: page(results).map(brief) };
   }
+  const recent = history(db, p, "", 100);
   return {
     goal: pr.goal,
     revision,
@@ -107,7 +213,7 @@ export function query(db, p, a, who) {
       title,
       reason,
     })),
-    human: history(db, p, "", 100)
+    human: recent
       .filter((e) => e.actor === "user")
       .slice(0, 3)
       .map((e) => [e.task, e.title, e.reason, e.seq]),

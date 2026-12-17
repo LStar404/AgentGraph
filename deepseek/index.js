@@ -9,7 +9,7 @@ import {
   project,
   update,
 } from "./graph.mjs";
-import { viewData, createLocal } from "./server.mjs";
+import { viewData, createLocal, reviewActivity } from "./server.mjs";
 import { call } from "./context.mjs";
 
 export const inject = [
@@ -52,6 +52,15 @@ export function apply(ctx) {
       description:
         "For multi-stage project work read the session workspace's task summary first. Pass a JSON array string in changes to batch milestones. Use id, title, parent, deps, state; edits require version, done requires evidence and blocked requires blocker. Reuse IDs. Skip if disabled.",
       parameters: {
+        view: {
+          type: "string",
+          description: "Optional focus, handoff, summary or check",
+        },
+        candidates: {
+          type: "string",
+          description:
+            "check only: JSON array of leaf IDs for a read-only dependency preview",
+        },
         changes: { type: "string", description: "JSON array of task patches" },
         id: {
           type: "string",
@@ -69,7 +78,15 @@ export function apply(ctx) {
         if (!exec.agent?.session) throw Error("缺少项目会话");
         const path = ctx.workingDirectory.get(exec.agent.session);
         const input = { path, agent: "DSH-" + exec.agent.id, id: args.id };
+        if (args.view) {
+          if (!["focus", "handoff", "summary", "check"].includes(args.view))
+            throw Error("未知视图");
+          input.view = args.view;
+        }
+        if (args.view === "check")
+          input.candidates = JSON.parse(args.candidates || "[]");
         if (args.changes !== undefined) {
+          if (args.view) throw Error("读取和写入请分开调用");
           input.changes = JSON.parse(args.changes);
           if (!Array.isArray(input.changes)) throw Error("任务应为数组");
         }
@@ -140,9 +157,11 @@ export function apply(ctx) {
             return send(viewData(db, cache, "summary?id=" + id));
           }
           if (body && route === "projects") return send(createLocal(db, body));
+          if (body && route === "review")
+            return send(await reviewActivity(db, body));
           if (body && route === "update")
             return send(update(db, body.id, body.changes, "user"));
-          return send(viewData(db, cache, route));
+          return send(await viewData(db, cache, route));
         } catch (e) {
           return send({ error: e.message }, 400);
         }

@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
-import { resolve, isAbsolute, join, relative, sep } from "node:path";
-import { stat } from "node:fs/promises";
-import { execFile } from "node:child_process";
+import { resolve } from "node:path";
+import { repositorySignals, signalsFor, reviewActivity } from "./activity.mjs";
+export { reviewActivity };
 import { readFileSync, existsSync } from "node:fs";
 import {
   open,
@@ -44,137 +44,6 @@ export const storeId = createHash("sha256")
   .digest("hex")
   .slice(0, 16);
 
-// Check only registered local folders. Never use commit text or a file
-// timestamp as evidence that a task passed acceptance.
-async function repositorySignals(db, cache, only) {
-  const all = only ? [project(db, only)].filter(Boolean) : projects(db);
-  const work = all.filter(
-    (p) => isAbsolute(p.path) && !/^[/\\]{2}/.test(p.path),
-  );
-  async function worker() {
-    while (work.length) {
-      const { id, path } = work.pop();
-      const prev = cache.get(id);
-      if (prev && Date.now() - prev.at < 3500) continue;
-      const mtime = async (file) =>
-        (await stat(join(path, file)).catch(() => null))?.mtimeMs || 0;
-      const files = await Promise.all(
-        [
-          "PROGRESS.md",
-          "docs/PROGRESS.md",
-          "docs/development/PROGRESS.md",
-          ".git/logs/HEAD",
-          ".git/HEAD",
-          ".git",
-        ].map(mtime),
-      );
-      const progress = Math.max(...files.slice(0, 3));
-      const key = files.slice(3).join("-");
-      const entry = {
-        key,
-        at: Date.now(),
-        progressAt: progress ? new Date(progress).toISOString() : "",
-      };
-      if (files[5]) {
-        if (
-          prev?.key === key &&
-          prev.scanned &&
-          Date.now() - prev.scanned < 12000
-        ) {
-          entry.changed = prev.changed;
-          entry.edited = prev.edited;
-          entry.scanned = prev.scanned;
-        } else {
-          const names = await new Promise((resolve) =>
-            execFile(
-              "git",
-              [
-                "--no-optional-locks",
-                "-C",
-                path,
-                "diff",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-renames",
-                "--ignore-submodules",
-                "--name-only",
-                "-z",
-                "HEAD",
-                "--",
-              ],
-              { windowsHide: true, timeout: 1500, maxBuffer: 512 * 1024 },
-              (err, out) => resolve(err ? [] : out.split("\0").filter(Boolean)),
-            ),
-          );
-          entry.scanned = Date.now();
-          entry.changed = names.length;
-          let edited = 0;
-          for (const file of names.slice(0, 80)) {
-            const rel = relative(path, resolve(path, file));
-            if (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep))
-              edited = Math.max(edited, await mtime(file));
-          }
-          entry.edited = edited ? new Date(edited).toISOString() : "";
-        }
-        if (
-          prev?.key === key &&
-          prev.commit &&
-          Date.now() - prev.checked < 30000
-        ) {
-          entry.commit = prev.commit;
-          entry.committed = prev.committed;
-          entry.timestamps = prev.timestamps;
-          entry.checked = prev.checked;
-        } else {
-          const raw = await new Promise((resolve) =>
-            execFile(
-              "git",
-              [
-                "-C",
-                path,
-                "log",
-                "-100",
-                "--no-show-signature",
-                "--format=%H %ct",
-              ],
-              { windowsHide: true, timeout: 1200, maxBuffer: 16384 },
-              (err, out) => resolve(err ? "" : out.trim()),
-            ),
-          );
-          const commits = Array.from(
-            raw.matchAll(/^([a-f0-9]{40,64}) (\d{1,11})\r?$/gm),
-          );
-          const match = commits[0];
-          if (match) {
-            entry.checked = Date.now();
-            entry.timestamps = commits.map((m) => Number(m[2]) * 1000);
-            entry.commit = match[1].slice(0, 8);
-            entry.committed = new Date(Number(match[2]) * 1000).toISOString();
-          }
-        }
-      }
-      cache.set(id, entry);
-    }
-  }
-  await Promise.all([worker(), worker(), worker()]);
-  requireEnabled();
-}
-function signalsFor(p, signals) {
-  const {
-    committed,
-    commit,
-    progressAt,
-    changed,
-    edited,
-    timestamps = [],
-  } = signals.get(p.id) || {};
-  const since = Date.parse(p.updated) || 0;
-  const newer = since ? timestamps.filter((t) => t > since).length : 0;
-  const pending =
-    !!newer ||
-    [committed, progressAt, edited].some((t) => Date.parse(t) > since);
-  return { committed, commit, progressAt, changed, edited, newer, pending };
-}
 const html =
   '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgentGraph · 项目进度</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body style="margin:0"><div id="root"></div><script src="/app.js"></script></body></html>';
 // Keep the sidebar directory bounded to one small record per project.
@@ -315,8 +184,7 @@ export function createLocal(db, data) {
 export function serve(db) {
   requireEnabled();
   const summaryCache = new Map();
-  const signals = new Map();
-  let reading;
+
   const http = createServer(async (req, res) => {
     const send = (data, status = 200, type = "application/json") => {
       res.writeHead(status, {
@@ -342,7 +210,7 @@ export function serve(db) {
         id = q.get("id") || "";
       if (
         req.method === "POST" &&
-        ["/api/update", "/api/projects"].includes(path)
+        ["/api/review", "/api/update", "/api/projects"].includes(path)
       ) {
         check(
           req.headers["content-type"]?.split(";")[0] === "application/json" &&
@@ -357,6 +225,7 @@ export function serve(db) {
         }
         requireEnabled();
         const data = JSON.parse(body);
+        if (path === "/api/review") return send(await reviewActivity(db, data));
         if (path === "/api/projects") return send(createLocal(db, data));
         return send(update(db, data.id, data.changes, "user"));
       }
@@ -377,32 +246,8 @@ export function serve(db) {
           upgrading: superseded(),
         });
       if (path === "/api/projects") return send(projects(db));
-      if (path === "/api/overview") {
-        reading ??= repositorySignals(db, signals).finally(() => {
-          reading = undefined;
-        });
-        await reading;
-        requireEnabled();
-        return send(
-          overview(db, summaryCache).map((p) => ({
-            ...p,
-            ...signalsFor(p, signals),
-          })),
-        );
-      }
-      if (path === "/api/activity" && id) {
-        await repositorySignals(db, signals, id);
-        const p = overview(db, summaryCache).find((p) => p.id === id);
-        return send(
-          p
-            ? {
-                ...signalsFor(p, signals),
-                updated: p.updated,
-                awaiting: p.awaiting,
-              }
-            : null,
-        );
-      }
+      if (path === "/api/overview" || (path === "/api/activity" && id))
+        return send(await viewData(db, summaryCache, path.slice(5) + "?" + q));
       if (path === "/api/revision")
         return send({ revision: project(db, id)?.revision ?? -1 });
       if (path === "/api/state") return send(snapshot(db, id));
@@ -486,7 +331,24 @@ export function viewData(db, cache, route) {
         revision,
       }));
     case "overview":
-      return overview(db, cache);
+      return repositorySignals(db).then((signals) =>
+        overview(db, cache).map((p) => ({
+          ...p,
+          ...signalsFor(db, p, signals),
+        })),
+      );
+    case "activity":
+      check(id, "缺少项目");
+      return repositorySignals(db, id).then((signals) => {
+        const p = overview(db, cache).find((p) => p.id === id);
+        return p
+          ? {
+              ...signalsFor(db, p, signals, true),
+              updated: p.updated,
+              awaiting: p.awaiting,
+            }
+          : null;
+      });
     case "summary":
       return overview(db, cache).find((p) => p.id === id) || null;
     case "state":

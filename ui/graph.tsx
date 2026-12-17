@@ -13,8 +13,6 @@ import {
   Minus,
   Maximize,
   LocateFixed,
-  ChevronRight,
-  ChevronLeft,
   GitFork,
   Network,
   Layers,
@@ -299,13 +297,8 @@ function Card({
 }) {
   const t = n.t,
     Icon = n.phase ? icons[(n.phase - 1) % icons.length] : GitFork,
-    Chevron = open
-      ? Minus
-      : n.side === -1
-        ? ChevronLeft
-        : n.side === 1
-          ? ChevronRight
-          : Plus;
+    Chevron = open ? Minus : Plus,
+    action = open ? "折叠" : "展开";
   const has = t.children.length > 0,
     who = c.agent(t),
     label =
@@ -373,12 +366,16 @@ function Card({
       </button>
       {!dep && has && (
         <button
-          title={(open ? "折叠" : "展开") + " · " + t.title}
+          title={action + " · " + t.title}
+          aria-label={
+            action + " · " + t.title + "，" + t.children.length + " 个子任务"
+          }
           aria-expanded={open}
           className={"expand " + (n.side === -1 ? "left" : "")}
           onClick={expand}
         >
-          <Chevron size={14} />
+          <Chevron size={16} />
+          {!n.w && action}
         </button>
       )}
     </div>
@@ -906,8 +903,12 @@ export function Graph({
                 )}
               </div>
               <span className="hint">
-                {dep ? "箭头指向后续任务" : "按计划顺序排列"} · 拖动画布 ·{" "}
-                {shortcutKey} + 滚轮缩放
+                {dep
+                  ? "箭头指向后续任务"
+                  : matches
+                    ? "按计划顺序排列"
+                    : "点 ＋ 展开，点 − 折叠"}{" "}
+                · 拖动画布 · {shortcutKey} + 滚轮缩放
               </span>
             </>
           )}

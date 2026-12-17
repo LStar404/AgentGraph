@@ -33,6 +33,7 @@ copy(join(root, "plugins/agentgraph"), [
   "assets/icon.svg",
   "graph.mjs",
   "context.mjs",
+  "activity.mjs",
   "server.mjs",
   "dist/app.css",
   "dist/app.js",

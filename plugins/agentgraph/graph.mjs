@@ -141,11 +141,14 @@ export function open() {
         "CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,p TEXT REFERENCES projects,task TEXT,data TEXT);" +
         "CREATE INDEX IF NOT EXISTS by_project ON events(p,seq);PRAGMA user_version=1;COMMIT;",
     );
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS reviews(p TEXT REFERENCES projects ON DELETE CASCADE,k TEXT,PRIMARY KEY(p,k))",
+  );
   // Each live connection follows the Codex toggle. TEMP triggers leave no
   // persistent lock in the file when the plugin is enabled again.
   let writing = false;
   db.function("agentgraph_off", () => Number(!writing && disabled()));
-  for (const table of ["tasks", "projects", "agents", "events"])
+  for (const table of ["tasks", "projects", "agents", "events", "reviews"])
     for (const action of ["INSERT", "UPDATE", "DELETE"])
       db.exec(
         "CREATE TEMP TRIGGER guard_" +
@@ -356,7 +359,7 @@ export function derive(tasks) {
   tasks.filter((t) => !t.parent).forEach((t) => propagate(t));
   return [...new Set(longest([...routes.values()]))];
 }
-export function snapshot(db, p) {
+export function snapshot(db, p, lean = false) {
   return tx(
     db,
     () => {
@@ -377,8 +380,10 @@ export function snapshot(db, p) {
         tasks,
         critical,
         weighted,
-        agents: rows(db, p, "agents"),
-        history: history(db, p),
+        ...(!lean && {
+          agents: rows(db, p, "agents"),
+          history: history(db, p),
+        }),
         revision: pr.revision,
       };
     },
@@ -445,8 +450,11 @@ export function update(db, p, changes, actor = "user", identity) {
       }
       if (c.deps !== undefined) {
         check(
-          Array.isArray(c.deps) && c.deps.every((x) => typeof x === "string"),
-          "依赖格式错误",
+          Array.isArray(c.deps) &&
+            c.deps.every(
+              (x) => typeof x === "string" && /^[\w.-]{1,80}$/.test(x),
+            ),
+          "依赖必须是任务 ID 数组，无依赖请传 []",
         );
         t.deps = [...new Set(c.deps)];
       }

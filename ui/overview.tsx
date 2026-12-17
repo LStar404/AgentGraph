@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChevronRight,
   Search,
   Waypoints,
   RefreshCw,
+  X,
+  ArrowUpRight,
+  GitCommitHorizontal,
+  Files,
+  FileText,
 } from "lucide-react";
-import { api, date, states, State } from "./model";
+import { api, date, states, State, Context } from "./model";
 import { Theme } from "./project";
 import { shortcutKey } from "./graph";
 import "./overview.css";
@@ -16,7 +21,17 @@ const params = new URLSearchParams(location.search);
 export const overviewEntry = !!host || params.get("overview") === "1";
 export const showOverview = overviewEntry && !params.get("id");
 
-export interface Summary {
+interface Signals {
+  updated: string;
+  committed?: string;
+  edited?: string;
+  progressAt?: string;
+  pending?: boolean;
+  newer?: number;
+  awaiting?: boolean;
+}
+
+export interface Summary extends Signals {
   id: string;
   name: string;
   done: number;
@@ -26,21 +41,14 @@ export interface Summary {
   review: number;
   focus: string;
   status: State | "";
-  updated: string;
   checkpoint?: string;
   lastActivity?: string;
-  committed?: string;
   commit?: string;
   changed?: number;
-  edited?: string;
-  progressAt?: string;
   event?: string;
-  pending?: boolean;
-  newer?: number;
-  awaiting?: boolean;
 }
 
-function Pending({ p }: { p: Summary }) {
+function Pending({ p }: { p: Signals }) {
   const since = Date.parse(p.updated) || 0;
   const pending =
     p.pending ??
@@ -52,47 +60,248 @@ function Pending({ p }: { p: Summary }) {
     <b className="pending-sync" title="仅提示本地活动。交付数以任务验收为准。">
       {pending
         ? p.newer
-          ? "任务更新后有 " +
-            p.newer +
-            (p.newer === 100 ? "+" : "") +
-            " 次提交，待核对"
+          ? "有 " + p.newer + (p.newer === 100 ? "+" : "") + " 次提交，待核对"
           : "仓库有新进展，任务待核对"
-        : "有主会话待回报进度"}
+        : ""}
+      {pending && p.awaiting && " · "}
+      {p.awaiting && "有主会话待回报进度"}
     </b>
   );
 }
-export function Activity({ id }: { id: string }) {
-  const [p, set] = useState<Summary | null>(null);
+interface ActivityItem {
+  key: string;
+  kind: "commit" | "file" | "progress";
+  at: string;
+  commit?: string;
+  count: number;
+  tasks: { id: string; title: string; status: State }[];
+  reviewed: boolean;
+}
+interface ActivityData extends Signals {
+  items?: ActivityItem[];
+  truncated?: boolean;
+}
+
+function shortHash(commit?: string) {
+  return commit && /^[a-f0-9]{7,64}$/i.test(commit) ? commit.slice(0, 8) : "";
+}
+
+export function Activity({ c }: { c: Context }) {
+  const id = c.data.project.id;
+  const [p, set] = useState<ActivityData | null>(null);
+  const [offline, fail] = useState(false);
+  const [busy, saving] = useState("");
+  const [error, notify] = useState("");
+  const [open, show] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const refresh = useRef(async (_force: boolean) => {});
+  const writing = useRef(false);
+  useLayoutEffect(() => {
+    if (open) dialog.current?.showModal();
+  }, [open]);
   useEffect(() => {
     let disposed = false,
-      busy = false;
-    const poll = async () => {
-      if (disposed || busy || document.hidden) return;
-      busy = true;
+      polling = false,
+      generation = 0;
+    const poll = async (force: boolean) => {
+      if (
+        disposed ||
+        (!force && (polling || writing.current || document.hidden))
+      )
+        return;
+      const request = ++generation;
+      polling = true;
       try {
-        const result = await api("activity?id=" + encodeURIComponent(id));
-        if (!disposed) set(result);
+        const result: ActivityData = await api(
+          "activity?id=" + encodeURIComponent(id),
+        );
+        if (disposed || request !== generation) return;
+        set(result);
+        fail(false);
       } catch {
-        if (!disposed) set(null);
+        if (!disposed && request === generation) fail(true);
       } finally {
-        busy = false;
+        if (request === generation) polling = false;
       }
     };
-    void poll();
-    const timer = setInterval(poll, 4500);
-    document.addEventListener("visibilitychange", poll);
+    refresh.current = poll;
+    const tick = () => poll(false);
+    void tick();
+    const timer = setInterval(tick, 4500);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("pageshow", tick);
     return () => {
       disposed = true;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", poll);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("pageshow", tick);
     };
   }, [id]);
-  return p && (p.pending || p.awaiting) ? (
-    <div className="sync-note" role="status">
-      <Pending p={p} />
-      {p.updated && <span>任务更新 {date(p.updated)}</span>}
-    </div>
-  ) : null;
+
+  async function review(item: ActivityItem) {
+    if (writing.current || offline) return;
+    writing.current = true;
+    saving(item.key);
+    notify("");
+    try {
+      const result = await api("review", {
+        id,
+        key: item.key,
+        reviewed: !item.reviewed,
+      });
+      if (!result?.ok) throw Error();
+    } catch {
+      notify(item.key);
+    } finally {
+      await refresh.current(true);
+      writing.current = false;
+      saving("");
+    }
+  }
+
+  const items = [...(p?.items || [])].sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  );
+  const pending = p?.pending || p?.awaiting;
+  if (!pending && !items.length && !offline && !open) return null;
+  const retry = (
+    <span role="alert">
+      活动读取失败
+      <button onClick={() => refresh.current(false)}>
+        <RefreshCw />
+        重试
+      </button>
+    </span>
+  );
+  return (
+    <>
+      <div className={pending ? "sync-note" : "review-note"}>
+        {p && pending && (
+          <span role="status">
+            <Pending p={p} />
+          </span>
+        )}
+        {pending && p?.updated && <span>任务更新 {date(p.updated)}</span>}
+        {offline && !open && retry}
+        {(items.length > 0 || open) && (
+          <button
+            className="review-open"
+            aria-haspopup="dialog"
+            onClick={() => show(true)}
+          >
+            核对仓库活动
+            <ChevronRight />
+          </button>
+        )}
+      </div>
+      {open && (
+        <dialog
+          ref={dialog}
+          className="activity-review"
+          aria-labelledby="review-title"
+          aria-describedby="review-help"
+          onClose={() => show(false)}
+        >
+          <div className="dethead">
+            <b id="review-title">核对仓库活动</b>
+            <button
+              aria-label="关闭核对"
+              onClick={() => dialog.current?.close()}
+            >
+              <X />
+            </button>
+          </div>
+          <div className="scroll">
+            <p id="review-help">
+              请人工核对活动与任务的关系。标为无关只会移除该条提醒，不会验收任务或更改进度。
+            </p>
+            {offline && retry}
+            {p?.truncated && <p>仅显示部分活动。</p>}
+            {!items.length && <p role="status">暂无待核对的仓库活动</p>}
+            <ol>
+              {items.map((item) => {
+                const Icon =
+                  item.kind === "commit"
+                    ? GitCommitHorizontal
+                    : item.kind === "file"
+                      ? Files
+                      : FileText;
+                const linked = item.tasks.length > 0;
+                return (
+                  <li className="activity-item" key={item.key}>
+                    <div className="activity-meta">
+                      <Icon size={16} />
+                      <b>
+                        {item.kind === "commit" ? (
+                          <>
+                            提交 <code>{shortHash(item.commit)}</code>
+                          </>
+                        ) : item.kind === "file" ? (
+                          "工作区改动"
+                        ) : (
+                          "进度文档"
+                        )}
+                      </b>
+                      <span>{item.count} 个文件</span>
+                      <time dateTime={item.at}>{date(item.at)}</time>
+                    </div>
+                    <div className="activity-decision">
+                      <span role="status">
+                        {item.reviewed
+                          ? "已标为无关"
+                          : linked
+                            ? "可能关联，需人工核对"
+                            : "仅项目活动，待核对"}
+                      </span>
+                      <button
+                        className="review-action"
+                        aria-disabled={!!busy || offline}
+                        onClick={(e) => {
+                          if (e.detail < 2) void review(item);
+                        }}
+                      >
+                        {busy === item.key
+                          ? "保存中…"
+                          : item.reviewed
+                            ? "撤销标记"
+                            : "标为无关"}
+                      </button>
+                    </div>
+                    {error === item.key && (
+                      <p role="alert">未能保存，请重试。</p>
+                    )}
+                    {!item.reviewed &&
+                      item.tasks.map((task) => {
+                        const current = c.map.get(task.id);
+                        return (
+                          <button
+                            className="activity-task"
+                            key={task.id}
+                            disabled={!current}
+                            onClick={() => {
+                              if (!current) return;
+                              dialog.current?.close();
+                              c.locate(current);
+                              c.pick(current);
+                            }}
+                          >
+                            <ArrowUpRight />
+                            <span>{current?.title || task.title}</span>
+                            <small>
+                              {states[current?.status || task.status]}
+                            </small>
+                          </button>
+                        );
+                      })}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </dialog>
+      )}
+    </>
+  );
 }
 
 export function BackToOverview() {
@@ -175,7 +384,7 @@ function ProjectLink({ project: p }: { project: Summary }) {
           )}
           {p.committed && (
             <time dateTime={p.committed} title={date(p.committed)}>
-              提交 {p.commit} · {date(p.committed)}
+              提交 {shortHash(p.commit)} · {date(p.committed)}
             </time>
           )}
           {p.progressAt && (

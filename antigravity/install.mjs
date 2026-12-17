@@ -62,6 +62,7 @@ copy(core, [
   "graph.mjs",
   "context.mjs",
   "tools.mjs",
+  "activity.mjs",
   "server.mjs",
   "example.json",
   "dist/app.js",

@@ -17,14 +17,20 @@ export const tools = [
   {
     name: "graph_read",
     description:
-      "Read local project memory. widget or show returns a compact link, dashboard a full project link, overview a cross-project directory link without registering a project. For open requests use open_in_codex in the right panel.",
+      "Default: compact handoff with blockers and acceptance. Read id for details, handoff for a page of dependencies and checkpoints, summary for history. dashboard/widget/overview return links for open_in_codex.",
     inputSchema: schema({
       ...base,
       view: {
-        enum: "summary ready open mine critical search history heartbeat widget dashboard show overview".split(
+        enum: "focus handoff check summary ready open mine critical search history heartbeat widget dashboard show overview".split(
           " ",
         ),
         type: "string",
+      },
+      candidates: {
+        type: "array",
+        items: str,
+        description:
+          "check only: preview leaf IDs against dependencies without accepting them",
       },
       id: str,
       search: str,

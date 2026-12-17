@@ -97,6 +97,13 @@ try {
     changes: [{ id: "r", title: "索引验收", state: "active" }],
   });
   assert.ok(first.structuredContent?.id, JSON.stringify(first));
+  assert.deepEqual(
+    JSON.parse(
+      (await call("graph_read", { path, view: "check", candidates: ["r"] }))
+        .content[0].text,
+    ).eligible,
+    ["r"],
+  );
   const { resources } = await rpc("resources/list");
   const errors = [];
   async function view(i, result) {
@@ -140,6 +147,12 @@ try {
   await panel.getByText("原生工作区").waitFor();
   await panel.getByText("青屿计划").click();
   await panel.locator("nav").waitFor();
+  writeFileSync(join(path, "PROGRESS.md"), "new local activity");
+
+  await panel.locator(".review-open").click();
+  await panel.locator(".review-action").first().click();
+  await panel.getByRole("button", { name: "撤销标记" }).click();
+  await panel.getByRole("button", { name: "关闭核对" }).click();
   await panel.getByRole("link", { name: "返回总览" }).click();
   await panel.locator(".overview-row").first().waitFor();
   assert.equal(await panel.locator(".overview-row").count(), 2);

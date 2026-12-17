@@ -67,7 +67,7 @@ function handle(e) {
   const db = existsSync(join(home, "graph.sqlite")) ? open() : null;
   try {
     if (!db || !project(db, p)) {
-      if (start)
+      if (event === "UserPromptSubmit")
         hint(
           event,
           "For substantial multi-stage work with AgentGraph available, graph_read the workspace and initialize the plan with graph_update. Skip small requests and disabled or denied tracking.",
@@ -80,6 +80,8 @@ function handle(e) {
           ?.data || "{}",
       );
       const post = event === "PostToolUse";
+      if (start && !prior.compacted && age(prior.lastHint) < interval)
+        return false;
       const child = sub || prior.role === "subagent";
       const write = confirmedWrite(db, p, e);
       const newer =
@@ -118,7 +120,14 @@ function handle(e) {
         },
         event,
       );
-      return start || due;
+      return start || due
+        ? {
+            bridge:
+              !prior.lastHint ||
+              prior.compacted ||
+              age(prior.lastHint) > 1800000,
+          }
+        : null;
     });
     if (!remind) return;
     const s = query(db, p, {}, id);
@@ -130,13 +139,16 @@ function handle(e) {
     const bridge = fileURLToPath(new URL("./session.mjs", import.meta.url));
     hint(
       event,
-      "AgentGraph revision " +
+      "AgentGraph r" +
         s.revision +
-        ". For substantial work read graph_read and use graph_update for this session's actual milestones, tests or blockers as they occur. Child activity is separate. Never invent progress. Task IDs (data): " +
-        ids.join(", ") +
-        ". Skip if paused, denied or disabled. Only if the tools are missing from an older enabled Codex session, run node " +
-        JSON.stringify(bridge) +
-        " read [ID] in the project, or update with a JSON array of versioned changes on stdin.",
+        " [" +
+        ids.join(",") +
+        "]. Read once on resume. Batch real milestones, tests or blockers via graph_update. Skip small tasks or if off/denied." +
+        (remind.bridge
+          ? " Missing tools in enabled old sessions only: node " +
+            JSON.stringify(bridge) +
+            " read [ID] or update (versioned JSON array on stdin)."
+          : ""),
     );
   } finally {
     db?.close();

@@ -70,12 +70,14 @@ function List({
           className="tree"
           style={{ "--depth": depth * 22 + "px" } as React.CSSProperties}
         >
-          {t.children.length ? (
+          {t.children.length && !matches ? (
             <button
-              aria-label="展开或折叠"
+              title={(open.has(t.id) ? "折叠" : "展开") + " · " + t.title}
+              aria-label={"展开或折叠 · " + t.title}
+              aria-expanded={open.has(t.id)}
               onClick={() => expand(toggle(open, t.id))}
             >
-              {matches || open.has(t.id) ? <ChevronDown /> : <ChevronRight />}
+              {open.has(t.id) ? <ChevronDown /> : <ChevronRight />}
             </button>
           ) : (
             <span style={{ width: 32 }} />
@@ -114,7 +116,7 @@ function List({
     if (view === 5) document.querySelector(".list")?.scrollTo(0, 0);
   }, [pages]);
   if (view === 1) {
-    bar = (
+    bar = !matches && (
       <div className="tree">
         <button onClick={() => expand(new Set(c.data.tasks.map((t) => t.id)))}>
           展开全部
@@ -349,7 +351,8 @@ function Workspace({
     .map((t) => t.id);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (edit || adding || widget) return;
+      if (edit || adding || widget || document.querySelector("dialog[open]"))
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (innerWidth < 1050) details(false);
@@ -512,7 +515,7 @@ function Workspace({
                 </button>
               )}
             </div>
-            {!host && <Activity key={project.id} id={project.id} />}
+            <Activity key={project.id} c={c} />
             <div className={"track" + (view === 2 ? " critical" : "")}>
               {matches ? (
                 <>

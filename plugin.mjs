@@ -54,6 +54,7 @@ function pack() {
     "terminal.mjs",
     "hook.mjs",
     "graph.mjs",
+    "activity.mjs",
     "server.mjs",
     "launch.mjs",
     "context.mjs",

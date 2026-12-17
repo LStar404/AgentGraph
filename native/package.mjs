@@ -41,6 +41,7 @@ const files = [
     "mcp.mjs",
     "tools.mjs",
     "progress.mjs",
+    "activity.mjs",
     "server.mjs",
     "example.json",
     "dist/app.js",

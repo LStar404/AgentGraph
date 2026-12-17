@@ -118,7 +118,8 @@ test("long session: throttle, child activity, compaction, pooled MCP receipt and
   toggle(true);
   const db = open();
   try {
-    assert.match(hook("SessionStart"), /initialize/);
+    assert.equal(hook("SessionStart"), "");
+    assert.match(hook("UserPromptSubmit"), /initialize/);
     assert.equal(
       db.prepare("SELECT count(*) AS n FROM projects WHERE path=?").get(folder)
         .n,
@@ -129,6 +130,7 @@ test("long session: throttle, child activity, compaction, pooled MCP receipt and
     const checkParent = () =>
       snapshot(db, id).agents.find((a) => a.id === "parent");
     assert.match(hook("UserPromptSubmit"), /session.mjs/);
+    assert.equal(hook("UserPromptSubmit"), "");
     assert.equal(hook("PostToolUse"), "");
     db.prepare(
       "UPDATE agents SET data=json_set(data,'$.lastHint','2000-01-01T00:00:00Z') WHERE p=?",

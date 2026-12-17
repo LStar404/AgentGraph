@@ -52,6 +52,14 @@ function mount() {
   });
   const staleRoute = route;
   return {
+    preview: () =>
+      tool.execute(
+        { view: "check", candidates: JSON.stringify(["a"]) },
+        {
+          agent: { session: {}, id: "fixture" },
+          signal: new AbortController().signal,
+        },
+      ),
     write: (changes) =>
       tool.execute(
         { changes: JSON.stringify(changes) },
@@ -98,7 +106,15 @@ try {
   await page.getByText("海岸样例").waitFor();
   await app.write([{ id: "a", title: "潮位校准", state: "active" }]);
   await page.getByText("潮位校准").waitFor();
+  assert.deepEqual(JSON.parse(await app.preview()).eligible, ["a"]);
   await page.getByText("交付 0 / 1").waitFor();
+  writeFileSync(join(folder, "PROGRESS.md"), "new local activity");
+  await page.locator(".overview-row").first().click();
+  await page.locator(".review-open").click();
+  await page.locator(".review-action").first().click();
+  await page.getByRole("button", { name: "撤销标记" }).click();
+  await page.getByRole("button", { name: "关闭核对" }).click();
+  await page.getByRole("link", { name: "返回总览" }).click();
   await app.write([{ id: "a", version: 1, checkpoint: "实现完成，等待校验" }]);
   await page.getByText("实现完成，等待校验").waitFor();
   await app.write([{ id: "a", version: 2, state: "done", evidence: "test" }]);
