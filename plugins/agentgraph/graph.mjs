@@ -264,32 +264,35 @@ export function derive(tasks) {
     routes = new Map();
   const longest = (paths) =>
     paths.reduce((a, b) => (a.length >= b.length ? a : b), []);
-  // A prerequisite on a group also gates each descendant. Validate the
-  // expanded edges, including cycles crossing otherwise independent branches.
+  // Inherit group prerequisites and cancellation before computing dependents
+  // or critical paths. Keep the stored state intact for reopening the group.
   const inherited = new Map();
   function gates(t) {
     if (inherited.has(t)) return inherited.get(t);
     check(!visiting.has(t), "父子关系形成循环 " + t.id);
     visiting.add(t);
-    const ids = [
-      ...new Set([...t.deps, ...(t.parent ? gates(get(t.parent)) : [])]),
-    ];
-    inherited.set(t, ids);
+    const parent = t.parent ? gates(get(t.parent)) : null;
+    const gate = {
+      deps: [...new Set([...t.deps, ...(parent?.deps ?? [])])],
+      state: parent?.state === "cancelled" ? "cancelled" : t.state,
+    };
+    inherited.set(t, gate);
     visiting.delete(t);
-    return ids;
+    return gate;
   }
   tasks.forEach(gates);
   function visit(t) {
     if (seen.has(t)) return;
     check(!visiting.has(t), "父子或依赖关系形成循环 " + t.id);
     visiting.add(t);
+    const { state, deps: ids } = gates(t);
     let kids = t.children.map(get),
-      deps = gates(t).map(get);
+      deps = ids.map(get);
     for (let x of [...kids, ...deps]) visit(x);
     let live = kids.filter((k) => k.status !== "cancelled");
     let childrenDone = live.every((k) => k.status === "done");
     t.total =
-      t.state === "cancelled"
+      state === "cancelled"
         ? 0
         : live.length
           ? live.reduce((s, k) => s + k.total, 0)
@@ -299,10 +302,10 @@ export function derive(tasks) {
         ? 0
         : live.length
           ? live.reduce((s, k) => s + k.done, 0)
-          : Number(t.state === "done");
+          : Number(state === "done");
     t.waitingFor = deps.filter((x) => x.status !== "done").map((x) => x.id);
-    t.status = t.state;
-    if (!["paused", "cancelled", "blocked"].includes(t.state)) {
+    t.status = state;
+    if (!["paused", "cancelled", "blocked"].includes(state)) {
       if (live.length && !childrenDone) {
         t.status = live.some((x) => x.status === "blocked")
           ? "blocked"
@@ -311,15 +314,12 @@ export function derive(tasks) {
             : live.every((x) => x.status === "waiting")
               ? "waiting"
               : "ready";
-      } else if (live.length && childrenDone && t.state !== "done")
+      } else if (live.length && childrenDone && state !== "done")
         t.status =
-          t.acceptance ||
-          t.issues ||
-          t.state === "review" ||
-          t.state === "active"
+          t.acceptance || t.issues || state === "review" || state === "active"
             ? "review"
             : "done";
-      else if (t.state === "todo") t.status = "ready";
+      else if (state === "todo") t.status = "ready";
       if (t.waitingFor.length && !["active", "blocked"].includes(t.status))
         t.status = "waiting";
     }
@@ -342,11 +342,7 @@ export function derive(tasks) {
   tasks.forEach(visit);
   function propagate(t, wait = [], hold = false) {
     t.waitingFor = [...new Set([...wait, ...t.waitingFor])];
-    if (hold === "cancelled") {
-      t.status = "cancelled";
-      t.done = t.total = 0;
-    }
-    if (!idle(t) && t.status === "ready") {
+    if (t.status === "ready") {
       if (hold) t.status = "paused";
       else if (t.waitingFor.length) t.status = "waiting";
     }
@@ -354,9 +350,7 @@ export function derive(tasks) {
       propagate(
         get(k),
         t.waitingFor,
-        t.status === "cancelled"
-          ? "cancelled"
-          : hold || ["blocked", "paused"].includes(t.state),
+        hold || ["blocked", "paused"].includes(t.state),
       );
   }
   tasks.filter((t) => !t.parent).forEach((t) => propagate(t));
