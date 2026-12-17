@@ -108,7 +108,7 @@ for (const [i, [title, groups, counts]] of batches.entries()) {
 }
 update(db, p.id, tasks, "Demo");
 const report = terminal(db, { path: root, id: "B4" });
-assert.match(report, /交付 28\/64/);
+assert.match(report, /任务 28\/64/);
 assert.match(report, /← 已阻塞 \[B3\]/);
 console.log(report);
 const server = serve(db);

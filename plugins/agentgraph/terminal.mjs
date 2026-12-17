@@ -30,7 +30,7 @@ export function terminal(db, { path, id }) {
   );
   const p = identify(path);
   if (!project(db, p.id)) return "AgentGraph · 当前项目尚未登记";
-  const { tasks, project: pr } = snapshot(db, p.id);
+  const { tasks, project: pr, acceptance: gate } = snapshot(db, p.id);
   const by = new Map(tasks.map((t) => [t.id, t]));
   const roots = tasks.filter(
     (t) => !t.parent && t.module !== "规划档案" && t.status !== "cancelled",
@@ -38,8 +38,17 @@ export function terminal(db, { path, id }) {
   const count = (key) => roots.reduce((n, t) => n + t[key], 0);
   const title = (t) => "[" + clean(t.id, 48) + "] " + clean(t.title, 42);
   const lines = [
-    clean(pr.name, 44) + "  ·  交付 " + count("done") + "/" + count("total"),
+    clean(pr.name, 44) + "  ·  任务 " + count("done") + "/" + count("total"),
   ];
+  if (gate.status !== "open")
+    lines.push(
+      {
+        pending: "任务已报完成 · 待验收",
+        stale: "记录已变 · 待复验",
+        passed: "已验收",
+        failed: "验收未通过",
+      }[gate.status] + (gate.note ? " · " + clean(gate.note, 100) : ""),
+    );
   if (id) {
     const t = by.get(id);
     check(t, "未找到该任务");

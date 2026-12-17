@@ -93,7 +93,7 @@ try {
   assert.ok(
     !(await page.locator("body").innerText()).includes("Private fixture text"),
   );
-  await page.getByText("交付 0 / 1").waitFor();
+  await page.getByText("任务 0 / 1").waitFor();
   const detail = await browser.newPage();
   detail.setDefaultTimeout(12000);
   await detail.goto(host + "/?id=" + main.id);
@@ -112,11 +112,26 @@ try {
   await page.getByText("阶段成果已核对").waitFor();
   await page.getByText("仓库有新进展，任务待核对").waitFor({ state: "hidden" });
   await detail.locator(".sync-note").waitFor({ state: "hidden" });
-  await detail.close();
+
   update(db, main.id, [
     { id: "task", version: 2, state: "done", evidence: "test" },
   ]);
-  await page.getByText("交付 1 / 1").waitFor();
+  await page.getByText("任务 1 / 1").waitFor();
+  await page.getByText("待验收").waitFor();
+  await detail.locator(".ag-verdict").click();
+  const form = detail.getByRole("dialog", { name: "核对交付" });
+  const pass = form.getByRole("button", { name: "确认通过" });
+  assert(await pass.isDisabled());
+  await form.locator("textarea").fill("复测仍有一处失败");
+  await form.getByRole("button", { name: "未通过", exact: true }).click();
+  await page.getByText(/验收未通过/).waitFor();
+  await detail.locator(".ag-verdict").click();
+  await form.locator("textarea").fill("人工验收通过");
+  await pass.click();
+  await page.getByText(/已验收/).waitFor();
+  update(db, main.id, [{ id: "task", version: 3, checkpoint: "新变更" }]);
+  await page.getByText(/待复验/).waitFor();
+  await detail.close();
   assert.equal(await ring.count(), 0);
   assert.equal(
     await page

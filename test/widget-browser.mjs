@@ -78,7 +78,7 @@ try {
       .evaluate((el) => getComputedStyle(el).animationName),
     "agentgraph-spin",
   );
-  assert.match(await widget.innerText(), /交付完成 1 \/ 8 项/);
+  assert.match(await widget.innerText(), /任务完成 1 \/ 8 项/);
   assert.match(await widget.innerText(), /规划归档 1 项/);
   assert.equal(
     await page
@@ -145,7 +145,7 @@ try {
     { id: "review", version: 1, state: "done", evidence: "已核对" },
     { id: "wait", version: 1, state: "done", evidence: "已复核" },
   ]);
-  await widget.getByText(/均已完成/).waitFor();
+  await widget.getByText(/待验收/).waitFor();
   await page.context().setOffline(true);
   await page.getByText("离线重连中").waitFor();
   await page.context().setOffline(false);

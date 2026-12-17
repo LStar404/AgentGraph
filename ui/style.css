@@ -603,8 +603,9 @@ h1 {
 }
 code,
 pre {
-  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas,
-    Menlo, "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace;
+  font-family:
+    ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, Menlo,
+    "DejaVu Sans Mono", "Noto Sans Mono CJK SC", monospace;
 }
 h2 {
   font-size: 18px;
@@ -1401,5 +1402,116 @@ option {
   }
   .station-list {
     overscroll-behavior: auto;
+  }
+}
+.overview-row.unaccepted .bar i {
+  background: var(--soft);
+}
+.ag-result {
+  color: light-dark(#8a5317, #eac087);
+}
+.ag-result.passed {
+  color: light-dark(#00765b, #7adab7);
+}
+.ag-result.failed {
+  color: light-dark(#b22e24, #ffa495);
+}
+button.ag-verdict {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 16px 0;
+  padding: 6px 10px;
+  min-height: 32px;
+  font-size: 13px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 9px;
+  text-align: left;
+}
+.ag-verdict span {
+  color: var(--soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+.ag-verdict b,
+.ag-verdict strong {
+  white-space: nowrap;
+  font-weight: 550;
+}
+.ag-verdict b {
+  margin-left: auto;
+}
+dialog.ag-accept {
+  padding: 22px;
+  width: min(440px, 94vw);
+  background: var(--surface);
+  color: var(--ink);
+}
+.ag-accept h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.ag-accept p {
+  font-size: 13px;
+  color: var(--soft);
+  margin: 8px 0 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ag-accept p[role="alert"] {
+  color: light-dark(#ae3024, #ffa495);
+}
+.ag-accept select {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  padding: 6px 8px;
+  margin: 6px 0 12px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  border-radius: 8px;
+}
+.ag-accept textarea {
+  display: block;
+  width: 100%;
+  margin: 6px 0 14px;
+  padding: 9px 10px;
+  min-height: 84px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  resize: vertical;
+  box-sizing: border-box;
+}
+.ag-accept div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ag-accept button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+}
+.ag-accept button.ag-pass {
+  background: var(--ink);
+  color: var(--surface);
+}
+.ag-accept button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+@media (max-width: 470px) {
+  button.ag-verdict {
+    margin: 6px 8px 0;
+    padding: 4px 8px;
+  }
+  .ag-verdict span {
+    display: none;
   }
 }

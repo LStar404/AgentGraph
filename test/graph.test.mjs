@@ -36,7 +36,7 @@ test("terminal view isolates projects, explains inherited waits and stays read-o
   );
   const before = state();
   const out = terminal(db, { path });
-  assert.match(out, /交付 1\/3/);
+  assert.match(out, /任务 1\/3/);
   assert.match(out, /缺少 时间戳/);
   assert.doesNotMatch(out, /旧计划|取消项/);
   assert.match(terminal(db, { path, id: "B1" }), /← 已阻塞 \[A\] 历史回放/);

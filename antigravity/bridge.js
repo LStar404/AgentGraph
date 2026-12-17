@@ -63,7 +63,7 @@
   });
   const ready = request("ui/initialize", {
     protocolVersion: "2026-01-26",
-    appInfo: { name: "agentgraph", version: "1.6.2" },
+    appInfo: { name: "agentgraph", version: "1.6.3" },
     appCapabilities: {},
   }).then((r) => {
     context(r?.hostContext);

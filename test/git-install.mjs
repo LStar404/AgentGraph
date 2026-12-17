@@ -173,7 +173,7 @@ try {
   });
   assert.match(
     inline.content[0].text,
-    /交付 0\/1.*\n可执行 1 .*Independent task/,
+    /任务 0\/1.*\n可执行 1 .*Independent task/,
   );
   assert.equal((await fetch(host + "/app.js")).status, 200);
   assert.equal((await fetch(host + "/app.css")).status, 200);

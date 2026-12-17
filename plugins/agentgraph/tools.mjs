@@ -49,7 +49,7 @@ export const tools = [
   {
     name: "graph_update",
     description:
-      "Initialize and batch patch project tasks. Use unique id on create, version on edits. claim:true takes lease. done requires evidence. Use source user for explicit requirements.",
+      "Initialize and batch patch project tasks. New: id and title. Edits: id and version from the last read or matching ids[i], versions[i]. claim:true takes lease. Use review for outstanding checks. done needs evidence and records task progress only. Use source user for explicit requirements.",
     inputSchema: {
       ...schema({
         ...base,
@@ -68,7 +68,10 @@ export const tools = [
           items: schema({
             ...Object.fromEntries(fields.map((k) => [k, str])),
             id: str,
-            version: int,
+            version: {
+              ...int,
+              description: "Required per edit. Omit on create.",
+            },
             state: { type: "string", enum: states },
             reason: str,
             claim: { type: "boolean" },

@@ -1,5 +1,5 @@
 import { ChevronRight, LayoutDashboard } from "lucide-react";
-import { Context, Task, states } from "./model";
+import { Context, Task, states, verdict } from "./model";
 import { Status } from "./graph";
 import "./widget.css";
 
@@ -63,29 +63,35 @@ export function Widget({
     paused.length
   )
     groups.push(["暂缓", paused]);
-  const notice = !tasks.length
-    ? "还没有任务。可在完整看板添加首个任务。"
-    : tasks.every((t) => t.status === "cancelled")
-      ? "所有任务均已取消。"
-      : tasks.every((t) => ["done", "cancelled"].includes(t.status))
-        ? "所有未取消的任务均已完成。"
-        : !active.length &&
-            !blocked.length &&
-            !next.some((t) => t.status !== "review")
-          ? [
-              next.length && next.length + " 项待验证",
-              waiting.length && waiting.length + " 项等待依赖",
-              paused.length && paused.length + " 项暂缓",
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : "";
+  const notice =
+    c.data.acceptance?.status === "failed"
+      ? "验收未通过 · " + c.data.acceptance.note
+      : !tasks.length
+        ? "还没有任务。可在完整看板添加首个任务。"
+        : tasks.every((t) => t.status === "cancelled")
+          ? "所有任务均已取消。"
+          : tasks.every((t) => ["done", "cancelled"].includes(t.status))
+            ? verdict(c.data.acceptance) +
+              (c.data.acceptance?.note
+                ? " · " + c.data.acceptance.note
+                : " · 任务记录已齐，尚无独立验收结果。")
+            : !active.length &&
+                !blocked.length &&
+                !next.some((t) => t.status !== "review")
+              ? [
+                  next.length && next.length + " 项待验证",
+                  waiting.length && waiting.length + " 项等待依赖",
+                  paused.length && paused.length + " 项暂缓",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "";
   return (
     <>
       <main className="widget" aria-label="进度卡">
         <div className="widget-count" aria-live="polite">
           <span>
-            交付完成 <b>{done}</b> / {total} 项
+            任务完成 <b>{done}</b> / {total} 项
           </span>
           <span className="bar">
             <i style={{ width: (total ? (done / total) * 100 : 0) + "%" }} />

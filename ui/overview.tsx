@@ -11,7 +11,15 @@ import {
   Files,
   FileText,
 } from "lucide-react";
-import { api, date, states, State, Context } from "./model";
+import {
+  api,
+  date,
+  states,
+  State,
+  Context,
+  Acceptance,
+  verdict,
+} from "./model";
 import { Theme } from "./project";
 import { shortcutKey } from "./graph";
 import "./overview.css";
@@ -32,6 +40,7 @@ interface Signals {
 }
 
 export interface Summary extends Signals {
+  acceptance?: Acceptance;
   id: string;
   name: string;
   done: number;
@@ -57,7 +66,7 @@ function Pending({ p }: { p: Signals }) {
     );
   if (!pending && !p.awaiting) return null;
   return (
-    <b className="pending-sync" title="仅提示本地活动。交付数以任务验收为准。">
+    <b className="pending-sync" title="仓库活动不代表任务完成或项目验收。">
       {pending
         ? p.newer
           ? "有 " + p.newer + (p.newer === 100 ? "+" : "") + " 次提交，待核对"
@@ -340,7 +349,13 @@ function ProjectLink({ project: p }: { project: Summary }) {
   const updated = p.updated && new Date(p.updated);
   return (
     <a
-      className={"overview-row " + status}
+      className={
+        "overview-row " +
+        status +
+        (status === "done" && p.acceptance?.status !== "passed"
+          ? " unaccepted"
+          : "")
+      }
       href={host ? "#" : "/?overview=1&id=" + encodeURIComponent(p.id)}
       onClick={
         host
@@ -354,21 +369,30 @@ function ProjectLink({ project: p }: { project: Summary }) {
       <span className="overview-name">
         <strong>{p.name}</strong>
         <span>
-          交付 {p.done} / {p.total}
+          任务 {p.done} / {p.total}
         </span>
       </span>
       <span className="bar">
         <i style={{ width: (p.total ? (p.done / p.total) * 100 : 0) + "%" }} />
       </span>
       <span className="overview-focus">
-        {p.focus ? (
+        {p.acceptance?.status === "failed" ? (
+          <strong className="ag-result failed">
+            验收未通过 · {p.acceptance.note}
+          </strong>
+        ) : p.focus ? (
           <>
             <b>{label}</b> {p.focus}
           </>
         ) : !p.total ? (
-          "暂无交付任务"
+          "暂无项目任务"
         ) : status === "done" ? (
-          "交付任务已完成"
+          <strong
+            className={"ag-result " + (p.acceptance?.status || "pending")}
+          >
+            {verdict(p.acceptance)}
+            {p.acceptance?.note && " · " + p.acceptance.note}
+          </strong>
         ) : (
           label
         )}

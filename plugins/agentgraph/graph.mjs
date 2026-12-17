@@ -144,11 +144,21 @@ export function open() {
   db.exec(
     "CREATE TABLE IF NOT EXISTS reviews(p TEXT REFERENCES projects ON DELETE CASCADE,k TEXT,PRIMARY KEY(p,k))",
   );
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS acceptances(id INTEGER PRIMARY KEY,p TEXT REFERENCES projects ON DELETE CASCADE,seq INTEGER,status TEXT,note TEXT,at TEXT);CREATE INDEX IF NOT EXISTS accepted_project ON acceptances(p,id)",
+  );
   // Each live connection follows the Codex toggle. TEMP triggers leave no
   // persistent lock in the file when the plugin is enabled again.
   let writing = false;
   db.function("agentgraph_off", () => Number(!writing && disabled()));
-  for (const table of ["tasks", "projects", "agents", "events", "reviews"])
+  for (const table of [
+    "tasks",
+    "projects",
+    "agents",
+    "events",
+    "reviews",
+    "acceptances",
+  ])
     for (const action of ["INSERT", "UPDATE", "DELETE"])
       db.exec(
         "CREATE TEMP TRIGGER guard_" +
@@ -359,6 +369,94 @@ export function derive(tasks) {
   tasks.filter((t) => !t.parent).forEach((t) => propagate(t));
   return [...new Set(longest([...routes.values()]))];
 }
+// A project decision belongs to one exact set of task edits. Presence,
+// repository review and retries do not replace or invalidate that evidence.
+export function acceptance(db, p, tasks) {
+  const seq =
+    db.prepare("SELECT max(seq) AS seq FROM events WHERE p=?").get(p).seq ?? 0;
+  const last = db
+    .prepare(
+      "SELECT rowid AS decision,seq AS assessed,status AS outcome,note,at FROM acceptances WHERE p=? ORDER BY rowid DESC LIMIT 1",
+    )
+    .get(p);
+  const roots = tasks.filter(
+    (t) => !t.parent && t.status !== "cancelled" && t.module !== "规划档案",
+  );
+  const ready =
+    roots.length > 0 &&
+    roots.every((t) => t.status === "done" && t.done === t.total) &&
+    roots.some((t) => t.total > 0);
+  const status =
+    last?.assessed === seq
+      ? last.outcome
+      : last
+        ? "stale"
+        : ready
+          ? "pending"
+          : "open";
+  return { seq, ready, status, decision: 0, ...last };
+}
+export function recordAcceptance(
+  db,
+  { id, seq, decision, status, note, failedTask },
+) {
+  requireEnabled();
+  return tx(db, () => {
+    check(project(db, id), "项目不存在");
+    const tasks = rows(db, id, "tasks");
+    derive(tasks);
+    const current = acceptance(db, id, tasks);
+    check(
+      seq === current.seq && decision === current.decision,
+      "任务或验收记录有变化，请刷新后重新核对",
+    );
+    check(status === "passed" || status === "failed", "验收结果无效");
+    check(
+      current.ready || (status === "failed" && current.seq > 0),
+      "尚有未完成的交付任务",
+    );
+    check(
+      typeof note === "string" && note.trim() && note.trim().length <= 800,
+      "请填写验收依据（1–800 字）",
+    );
+    if (failedTask) {
+      const task = tasks.find((t) => t.id === failedTask);
+      check(
+        status === "failed" &&
+          task &&
+          !task.children.length &&
+          task.status === "done",
+        "只能重新打开已完成的末级任务",
+      );
+      applyChanges(
+        db,
+        id,
+        [
+          {
+            id: task.id,
+            version: task.version,
+            state: "blocked",
+            blocker: note.trim(),
+            evidence: "",
+            reason: "交付验收未通过",
+          },
+        ],
+        "user",
+      );
+      seq = db
+        .prepare("SELECT max(seq) AS seq FROM events WHERE p=?")
+        .get(id).seq;
+    }
+    db.prepare(
+      "INSERT INTO acceptances(p,seq,status,note,at) VALUES(?,?,?,?,?)",
+    ).run(id, seq, status, note.trim(), now());
+    db.prepare("UPDATE projects SET revision=revision+1 WHERE id=?").run(id);
+    const refreshed = rows(db, id, "tasks");
+    derive(refreshed);
+    return acceptance(db, id, refreshed);
+  });
+}
+
 export function snapshot(db, p, lean = false) {
   return tx(
     db,
@@ -377,6 +475,7 @@ export function snapshot(db, p, lean = false) {
           leaves.reduce((s, t) => s + t.weight, 0);
       return {
         project: pr,
+        acceptance: acceptance(db, p, tasks),
         tasks,
         critical,
         weighted,
@@ -392,227 +491,249 @@ export function snapshot(db, p, lean = false) {
 }
 export function update(db, p, changes, actor = "user", identity) {
   requireEnabled();
-  return tx(db, () => {
-    check(project(db, p), "项目不存在");
+  return tx(db, () => applyChanges(db, p, changes, actor, identity));
+}
+function applyChanges(db, p, changes, actor, identity) {
+  check(project(db, p), "项目不存在");
+  check(
+    Array.isArray(changes) && changes.length && changes.length <= 5000,
+    "请提交 1–5000 条变更",
+  );
+  const map = new Map(rows(db, p, "tasks").map((t) => [t.id, t]));
+  // Reject the entire batch before patching. Distinguish omitted versions
+  // from actual concurrent edits and make one scoped reread sufficient.
+  const missing = [],
+    stale = [];
+  for (const change of changes) {
+    const id = change?.id;
+    if (typeof id !== "string" || !map.has(id)) continue;
+    const current = map.get(id);
+    if (change.version == null) missing.push(id);
+    else if (current.version !== change.version) stale.push(id);
+  }
+  if (missing.length || stale.length) {
+    const count = missing.length + stale.length;
+    const targets = [...new Set([...missing, ...stale])].slice(0, 12);
+    throw Error(
+      "版本冲突，整批未写入。" +
+        (missing.length ? "缺少 version " + missing.length + " 项。" : "") +
+        (stale.length ? "版本不符 " + stale.length + " 项。" : "") +
+        "请重新读取 view=handoff targets=" +
+        JSON.stringify(targets) +
+        (count > 12 ? " 等 " + count + " 项" : "") +
+        "，核对后为每个已有任务传入各自的 version。",
+    );
+  }
+  const ids = [],
+    at = now(),
+    dirty = new Map();
+  const put = db.prepare(
+    "INSERT INTO tasks VALUES(?,?,?) ON CONFLICT(p,id) DO UPDATE SET data=excluded.data",
+  );
+  const log = db.prepare("INSERT INTO events(p,task,data) VALUES(?,?,?)");
+  function patch(c) {
+    const id = c.id || token();
+    check(typeof id === "string" && /^[\w.-]{1,80}$/.test(id), "ID 无效");
+    const old = map.get(id);
     check(
-      Array.isArray(changes) && changes.length && changes.length <= 5000,
-      "请提交 1–5000 条变更",
+      !old ? c.version == null || c.version === 0 : c.version === old.version,
+      "版本冲突，请重新读取 " + id,
     );
-    const map = new Map(rows(db, p, "tasks").map((t) => [t.id, t]));
-    const ids = [],
-      at = now(),
-      dirty = new Map();
-    const put = db.prepare(
-      "INSERT INTO tasks VALUES(?,?,?) ON CONFLICT(p,id) DO UPDATE SET data=excluded.data",
+    const t = {
+      parent: "",
+      state: "todo",
+      source: actor === "user" ? "user" : "agent",
+      priority: "P2",
+      deps: [],
+      agent: "",
+      created: at,
+      started: "",
+      finished: "",
+      weight: null,
+      ...old,
+      id,
+      version: (old?.version || 0) + 1,
+      updated: at,
+    };
+    for (const key of Object.keys(c)) {
+      if (fields.includes(key)) {
+        check(typeof c[key] === "string", "无效文本 " + key);
+        t[key] = c[key].trim();
+      } else
+        check(
+          [
+            "id",
+            "version",
+            "reason",
+            "deps",
+            "weight",
+            "claim",
+            "mergeInto",
+          ].includes(key),
+          "不支持的字段 " + key,
+        );
+    }
+    if (c.deps !== undefined) {
+      check(
+        Array.isArray(c.deps) &&
+          c.deps.every(
+            (x) => typeof x === "string" && /^[\w.-]{1,80}$/.test(x),
+          ),
+        "依赖必须是任务 ID 数组，无依赖请传 []",
+      );
+      t.deps = [...new Set(c.deps)];
+    }
+    if (c.weight !== undefined) {
+      check(
+        c.weight === null || (Number.isFinite(c.weight) && c.weight > 0),
+        "权重必须是正数",
+      );
+      t.weight = c.weight;
+    }
+    check(
+      t.title &&
+        states.includes(t.state) &&
+        ["user", "agent", "import"].includes(t.source) &&
+        /^P[0-3]$/.test(t.priority),
+      "检查标题、状态、来源与优先级",
     );
-    const log = db.prepare("INSERT INTO events(p,task,data) VALUES(?,?,?)");
-    function patch(c) {
-      const id = c.id || token();
-      check(typeof id === "string" && /^[\w.-]{1,80}$/.test(id), "ID 无效");
-      const old = map.get(id);
+    if (c.claim) {
       check(
-        !old ? c.version == null || c.version === 0 : c.version === old.version,
-        "版本冲突，请重新读取 " + id,
+        !old?.agent ||
+          old.agent === actor ||
+          (old.lease <= Date.now() && old.lease > 0),
+        "已有负责人 " + old?.agent,
       );
-      const t = {
-        parent: "",
-        state: "todo",
-        source: actor === "user" ? "user" : "agent",
-        priority: "P2",
-        deps: [],
-        agent: "",
-        created: at,
-        started: "",
-        finished: "",
-        weight: null,
-        ...old,
-        id,
-        version: (old?.version || 0) + 1,
-        updated: at,
-      };
-      for (const key of Object.keys(c)) {
-        if (fields.includes(key)) {
-          check(typeof c[key] === "string", "无效文本 " + key);
-          t[key] = c[key].trim();
-        } else
-          check(
-            [
-              "id",
-              "version",
-              "reason",
-              "deps",
-              "weight",
-              "claim",
-              "mergeInto",
-            ].includes(key),
-            "不支持的字段 " + key,
-          );
-      }
-      if (c.deps !== undefined) {
-        check(
-          Array.isArray(c.deps) &&
-            c.deps.every(
-              (x) => typeof x === "string" && /^[\w.-]{1,80}$/.test(x),
-            ),
-          "依赖必须是任务 ID 数组，无依赖请传 []",
-        );
-        t.deps = [...new Set(c.deps)];
-      }
-      if (c.weight !== undefined) {
-        check(
-          c.weight === null || (Number.isFinite(c.weight) && c.weight > 0),
-          "权重必须是正数",
-        );
-        t.weight = c.weight;
-      }
-      check(
-        t.title &&
-          states.includes(t.state) &&
-          ["user", "agent", "import"].includes(t.source) &&
-          /^P[0-3]$/.test(t.priority),
-        "检查标题、状态、来源与优先级",
-      );
-      if (c.claim) {
-        check(
-          !old?.agent ||
-            old.agent === actor ||
-            (old.lease <= Date.now() && old.lease > 0),
-          "已有负责人 " + old?.agent,
-        );
-        t.agent = actor;
-        t.state = "active";
-      }
+      t.agent = actor;
+      t.state = "active";
+    }
+    if (
+      old?.agent &&
+      actor !== "user" &&
+      old.agent !== actor &&
+      !c.claim &&
+      t.agent !== old.agent
+    )
+      throw Error("请由当前负责人交接");
+    if (t.agent !== old?.agent) t.lease = 0;
+    if (t.agent === actor && t.state === "active")
+      t.lease = Date.now() + 1800000;
+    if (t.state === "blocked") check(t.blocker, "请记录阻塞原因");
+    if (t.state === "active") t.started ||= at;
+    if (t.state !== "active") t.lease = 0;
+    if (t.state === "done") {
+      check(t.evidence && !t.issues, "完成需要验收证据且无未解决问题");
       if (
-        old?.agent &&
-        actor !== "user" &&
-        old.agent !== actor &&
-        !c.claim &&
-        t.agent !== old.agent
+        old?.state === "done" &&
+        t.acceptance !== old.acceptance &&
+        old.evidence === t.evidence
       )
-        throw Error("请由当前负责人交接");
-      if (t.agent !== old?.agent) t.lease = 0;
-      if (t.agent === actor && t.state === "active")
-        t.lease = Date.now() + 1800000;
-      if (t.state === "blocked") check(t.blocker, "请记录阻塞原因");
-      if (t.state === "active") t.started ||= at;
-      if (t.state !== "active") t.lease = 0;
-      if (t.state === "done") {
-        check(t.evidence && !t.issues, "完成需要验收证据且无未解决问题");
+        throw Error("验收条件已变，请补充证据或重新打开");
+      t.finished ||= at;
+    } else t.finished = "";
+    if (c.mergeInto) t.mergedInto = c.mergeInto;
+    check(!dirty.has(id), "一个批次内请合并同一任务的修改 " + id);
+    map.set(id, t);
+    dirty.set(id, { t, old, c });
+  }
+  for (let c of changes) {
+    if (c.mergeInto) {
+      let target = map.get(c.mergeInto),
+        source = map.get(c.id);
+      check(target && source && target !== source, "合并目标无效");
+      patch({ ...c, state: "cancelled" });
+      for (let t of map.values())
         if (
-          old?.state === "done" &&
-          t.acceptance !== old.acceptance &&
-          old.evidence === t.evidence
+          t !== source &&
+          t.id !== source.id &&
+          (t.parent === source.id || t.deps.includes(source.id) || t === target)
+        ) {
+          patch({
+            id: t.id,
+            version: t.version,
+            parent: t.parent === source.id ? target.id : t.parent,
+            deps: [...t.deps, ...(t === target ? source.deps : [])]
+              .map((d) => (d === source.id ? target.id : d))
+              .filter((d) => d !== t.id),
+            ...(t === target
+              ? {
+                  notes: [
+                    target.notes,
+                    source.title,
+                    source.description,
+                    source.acceptance,
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+                }
+              : {}),
+            reason: "合并 " + source.id,
+          });
+        }
+    } else patch(c);
+    ids.push(c.id || [...dirty.keys()].at(-1));
+  }
+  const calculated = [...map.values()].map((t) => ({ ...t }));
+  derive(calculated);
+  let receipt;
+  for (let r of calculated) {
+    let d = dirty.get(r.id);
+    if (d?.t.state === "done" && d.old?.state !== "done")
+      check(r.status === "done", "子任务或依赖尚未完成 " + r.id);
+    if (!d) continue;
+    const { t, old, c } = d;
+    const delta = Object.fromEntries(
+      Object.keys(t)
+        .filter(
+          (k) =>
+            !["updated", "created", "lease", "version"].includes(k) &&
+            JSON.stringify(t[k]) !== JSON.stringify(old?.[k]),
         )
-          throw Error("验收条件已变，请补充证据或重新打开");
-        t.finished ||= at;
-      } else t.finished = "";
-      if (c.mergeInto) t.mergedInto = c.mergeInto;
-      check(!dirty.has(id), "一个批次内请合并同一任务的修改 " + id);
-      map.set(id, t);
-      dirty.set(id, { t, old, c });
+        .map((k) => [k, t[k]]),
+    );
+    // Retries with identical fields are not progress. Do not move the
+    // task clock or consume a version for an unchanged patch.
+    if (!Object.keys(delta).length) {
+      map.set(t.id, old);
+      continue;
     }
-    for (let c of changes) {
-      if (c.mergeInto) {
-        let target = map.get(c.mergeInto),
-          source = map.get(c.id);
-        check(target && source && target !== source, "合并目标无效");
-        patch({ ...c, state: "cancelled" });
-        for (let t of map.values())
-          if (
-            t !== source &&
-            t.id !== source.id &&
-            (t.parent === source.id ||
-              t.deps.includes(source.id) ||
-              t === target)
-          ) {
-            patch({
-              id: t.id,
-              version: t.version,
-              parent: t.parent === source.id ? target.id : t.parent,
-              deps: [...t.deps, ...(t === target ? source.deps : [])]
-                .map((d) => (d === source.id ? target.id : d))
-                .filter((d) => d !== t.id),
-              ...(t === target
-                ? {
-                    notes: [
-                      target.notes,
-                      source.title,
-                      source.description,
-                      source.acceptance,
-                    ]
-                      .filter(Boolean)
-                      .join("\n"),
-                  }
-                : {}),
-              reason: "合并 " + source.id,
-            });
-          }
-      } else patch(c);
-      ids.push(c.id || [...dirty.keys()].at(-1));
-    }
-    const calculated = [...map.values()].map((t) => ({ ...t }));
-    derive(calculated);
-    let receipt;
-    for (let r of calculated) {
-      let d = dirty.get(r.id);
-      if (d?.t.state === "done" && d.old?.state !== "done")
-        check(r.status === "done", "子任务或依赖尚未完成 " + r.id);
-      if (!d) continue;
-      const { t, old, c } = d;
-      const delta = Object.fromEntries(
-        Object.keys(t)
-          .filter(
-            (k) =>
-              !["updated", "created", "lease", "version"].includes(k) &&
-              JSON.stringify(t[k]) !== JSON.stringify(old?.[k]),
-          )
-          .map((k) => [k, t[k]]),
-      );
-      // Retries with identical fields are not progress. Do not move the
-      // task clock or consume a version for an unchanged patch.
-      if (!Object.keys(delta).length) {
-        map.set(t.id, old);
-        continue;
-      }
-      put.run(p, t.id, JSON.stringify(t));
-      const entry = log.run(
-        p,
-        t.id,
-        JSON.stringify({
-          at,
-          actor,
-          ...(identity?.session && { session: identity.session }),
-          ...(identity?.parent && { parentAgent: identity.parent }),
-          ...(identity?.channel && { channel: identity.channel }),
-          task: t.id,
-          title: t.title,
-          reason: String(c.reason || (old ? "更新任务" : "新增任务")),
-          changes: delta,
-          previous:
-            old &&
-            Object.fromEntries(Object.keys(delta).map((k) => [k, old[k]])),
-        }),
-      );
-      receipt = { seq: Number(entry.lastInsertRowid), at };
-    }
-    const result = { ids, versions: ids.map((id) => map.get(id).version) };
-    if (!receipt) return result;
-    if (identity) {
-      presence(db, p, { ...identity, lastWrite: at }, "更新任务");
-      // A named agent may write under an alias. Keep the hook's session
-      // clock accurate without crediting child updates to their parent.
-      if (
-        identity.session &&
-        identity.session !== identity.id &&
-        !identity.parent
-      )
-        db.prepare(
-          "UPDATE agents SET data=json_set(data,'$.lastWrite',?) WHERE p=? AND id=?",
-        ).run(at, p, identity.session);
-    } else
-      db.prepare("UPDATE projects SET revision=revision+1 WHERE id=?").run(p);
-    return identity?.channel === "mcp" && platform === "codex"
-      ? { ...result, receipt }
-      : result;
-  });
+    put.run(p, t.id, JSON.stringify(t));
+    const entry = log.run(
+      p,
+      t.id,
+      JSON.stringify({
+        at,
+        actor,
+        ...(identity?.session && { session: identity.session }),
+        ...(identity?.parent && { parentAgent: identity.parent }),
+        ...(identity?.channel && { channel: identity.channel }),
+        task: t.id,
+        title: t.title,
+        reason: String(c.reason || (old ? "更新任务" : "新增任务")),
+        changes: delta,
+        previous:
+          old && Object.fromEntries(Object.keys(delta).map((k) => [k, old[k]])),
+      }),
+    );
+    receipt = { seq: Number(entry.lastInsertRowid), at };
+  }
+  const result = { ids, versions: ids.map((id) => map.get(id).version) };
+  if (!receipt) return result;
+  if (identity) {
+    presence(db, p, { ...identity, lastWrite: at }, "更新任务");
+    // A named agent may write under an alias. Keep the hook's session
+    // clock accurate without crediting child updates to their parent.
+    if (
+      identity.session &&
+      identity.session !== identity.id &&
+      !identity.parent
+    )
+      db.prepare(
+        "UPDATE agents SET data=json_set(data,'$.lastWrite',?) WHERE p=? AND id=?",
+      ).run(at, p, identity.session);
+  } else
+    db.prepare("UPDATE projects SET revision=revision+1 WHERE id=?").run(p);
+  return identity?.channel === "mcp" && platform === "codex"
+    ? { ...result, receipt }
+    : result;
 }

@@ -1,3 +1,4 @@
+import { AcceptanceControl } from "./acceptance";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -516,6 +517,7 @@ function Workspace({
               )}
             </div>
             <Activity key={project.id} c={c} />
+            <AcceptanceControl key={project.id} data={data} reload={reload} />
             <div className={"track" + (view === 2 ? " critical" : "")}>
               {matches ? (
                 <>
@@ -540,8 +542,7 @@ function Workspace({
               ) : (
                 <>
                   <span title={project.goal}>
-                    {archive.length ? "交付完成" : "已完成"} <b>{done}</b> /{" "}
-                    {total} 项
+                    任务完成 <b>{done}</b> / {total} 项
                   </span>
                   <span className="bar">
                     <i

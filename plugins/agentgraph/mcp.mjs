@@ -24,7 +24,7 @@ async function handle(method, p) {
         ].includes(p.protocolVersion)
           ? p.protocolVersion
           : "2025-06-18",
-        serverInfo: { name: "agentgraph", version: "1.6.2" },
+        serverInfo: { name: "agentgraph", version: "1.6.3" },
         capabilities: { tools: {} },
       };
     case "ping":

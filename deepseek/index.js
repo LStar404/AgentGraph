@@ -9,7 +9,12 @@ import {
   project,
   update,
 } from "./graph.mjs";
-import { viewData, createLocal, reviewActivity } from "./server.mjs";
+import {
+  viewData,
+  createLocal,
+  reviewActivity,
+  recordAcceptance,
+} from "./server.mjs";
 import { call } from "./context.mjs";
 
 export const inject = ["tools", "workingDirectory"];
@@ -48,7 +53,7 @@ export function apply(ctx) {
     defineTool({
       name: "agentgraph",
       description:
-        "Multi-stage work: read focus once. Batch milestone changes as a JSON string. Use id, title, optional parent, deps (IDs), state (todo, active, review, done, blocked, paused, cancelled). Edits need version, done needs evidence, blocked needs blocker. Reuse IDs.",
+        "Multi-stage work: read focus once. Batch milestone changes as a JSON string. Use id, title, optional parent, deps (IDs), state (todo, active, review, done, blocked, paused, cancelled). Each edit needs version (ids[i] → versions[i]). Use review for outstanding checks, done with evidence for verified tasks only. Address failed acceptance. Blocked needs blocker. Reuse IDs.",
       parameters: {
         view: {
           type: "string",
@@ -183,6 +188,8 @@ export function apply(ctx) {
             }
             if (body && route === "projects")
               return send(createLocal(db, body));
+            if (body && route === "acceptance")
+              return send(recordAcceptance(db, body));
             if (body && route === "review")
               return send(await reviewActivity(db, body));
             if (body && route === "update")

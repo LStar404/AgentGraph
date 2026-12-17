@@ -1,3 +1,4 @@
+import { verdict } from "./model";
 import { useEffect, useState } from "react";
 import { ChevronRight, LoaderCircle, Waypoints } from "lucide-react";
 import { api, states } from "./model";
@@ -72,11 +73,13 @@ export function Monitor({ id, expand }: { id: string; expand: () => void }) {
         <small>
           {!online
             ? "离线"
-            : data.status
-              ? states[data.status]
-              : data.total
-                ? "已完成"
-                : "未开始"}
+            : data.acceptance?.status === "failed"
+              ? "验收未通过"
+              : data.status
+                ? states[data.status]
+                : data.total
+                  ? verdict(data.acceptance)
+                  : "未开始"}
         </small>
         <span>{data.focus || "查看项目"}</span>
         {data.blocked > 0 && <em>{data.blocked} 项阻塞</em>}

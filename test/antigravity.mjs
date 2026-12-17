@@ -206,7 +206,7 @@ try {
       })
     ).isError,
   );
-  await panel.getByText("交付 1 / 1").waitFor();
+  await panel.getByText("任务 1 / 1").waitFor();
   console.log(
     "PASS Antigravity package, independent host, real stdio, sandboxed mock host: directory, graph, live card, collapse, disable",
   );

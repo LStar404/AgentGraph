@@ -2,10 +2,12 @@ import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { repositorySignals, signalsFor, reviewActivity } from "./activity.mjs";
-export { reviewActivity };
+export { reviewActivity, recordAcceptance };
 import { readFileSync, existsSync } from "node:fs";
 import {
   open,
+  acceptance,
+  recordAcceptance,
   home,
   disabled,
   requireEnabled,
@@ -128,6 +130,7 @@ export function overview(db, cache = new Map()) {
         const summary = {
           id,
           name,
+          acceptance: acceptance(db, id, tasks),
           done: sum("done"),
           total: sum("total"),
           active: count("active"),
@@ -210,7 +213,12 @@ export function serve(db) {
         id = q.get("id") || "";
       if (
         req.method === "POST" &&
-        ["/api/review", "/api/update", "/api/projects"].includes(path)
+        [
+          "/api/acceptance",
+          "/api/review",
+          "/api/update",
+          "/api/projects",
+        ].includes(path)
       ) {
         check(
           req.headers["content-type"]?.split(";")[0] === "application/json" &&
@@ -225,6 +233,7 @@ export function serve(db) {
         }
         requireEnabled();
         const data = JSON.parse(body);
+        if (path === "/api/acceptance") return send(recordAcceptance(db, data));
         if (path === "/api/review") return send(await reviewActivity(db, data));
         if (path === "/api/projects") return send(createLocal(db, data));
         return send(update(db, data.id, data.changes, "user"));

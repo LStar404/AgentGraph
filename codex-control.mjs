@@ -32,7 +32,7 @@ try {
     clientInfo: {
       name: "agentgraph_verify",
       title: "AgentGraph",
-      version: "1.6.2",
+      version: "1.6.3",
     },
   });
   request("initialized", {}, true);

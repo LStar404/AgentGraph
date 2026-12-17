@@ -127,7 +127,7 @@ try {
     app.write([{ id: "a", version: 1, checkpoint: "omission" }], 2),
     /独立 ID/,
   );
-  await page.getByText("交付 0 / 1").waitFor();
+  await page.getByText("任务 0 / 1").waitFor();
   writeFileSync(join(folder, "PROGRESS.md"), "new local activity");
   await page.locator(".overview-row").first().click();
   // Keep the default 300 x 150 embed. A wrapping activity message once put
@@ -150,7 +150,7 @@ try {
   await app.write([{ id: "a", version: 1, checkpoint: "实现完成，等待校验" }]);
   await page.getByText("实现完成，等待校验").waitFor();
   await app.write([{ id: "a", version: 2, state: "done", evidence: "test" }]);
-  await page.getByText("交付 1 / 1").waitFor();
+  await page.getByText("任务 1 / 1").waitFor();
   app.shutdown();
   await assert.rejects(app.write([{ id: "blocked", title: "停用时" }]), /停用/);
   await app.staleRoute.handler(
@@ -164,11 +164,11 @@ try {
   desktop = false;
   app = mount();
   await page.getByText("本地已连接").waitFor();
-  await page.getByText("交付 1 / 1").waitFor();
+  await page.getByText("任务 1 / 1").waitFor();
   await host.reload();
-  await page.getByText("交付 1 / 1").waitFor();
+  await page.getByText("任务 1 / 1").waitFor();
   await app.write([{ id: "b", title: "恢复后新增", state: "active" }]);
-  await page.getByText("交付 1 / 2").waitFor();
+  await page.getByText("任务 1 / 2").waitFor();
   app.shutdown();
   const cli = mount(false);
   assert.equal(route, null);

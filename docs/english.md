@@ -24,6 +24,8 @@ AgentGraph keeps the target, acceptance criteria, blockers and next steps togeth
 
 [Task tree](#task-tree) · [Dependency graph](#dependency-graph) · [Codex CLI](#codex-cli)
 
+**Project acceptance is a separate decision.** Once all tasks are marked done, open the project and select 核对交付 to record an independent test result or a manual check. A failure can reopen a specific leaf and put dependent work on hold. Editing task records after acceptance calls for another review. Git activity alone does not change this decision. The dashboard does not run external tests.
+
 ## What survives a handoff?
 
 **95.1% fewer input tokens for GPT-6.2 Sol across 64 scheduling decisions.** With full 120–2,400-job tables, Sol used 807,658 input tokens and returned 62 correct dispatch lists. Filtering to ready tasks in AgentGraph and attaching their resource needs in the test driver took 39,655 input tokens with 63 correct lists. The test assumes an existing graph and excludes setup, upkeep and host overhead.

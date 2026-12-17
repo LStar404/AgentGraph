@@ -67,7 +67,25 @@ export type Agent = {
   last: string;
   event: string;
 };
+export type Acceptance = {
+  seq: number;
+  decision: number;
+  status: "open" | "pending" | "stale" | "passed" | "failed";
+  ready: boolean;
+  note?: string;
+  outcome?: "passed" | "failed";
+  at?: string;
+};
+export const verdict = (a?: Acceptance) =>
+  ({
+    open: "未验收",
+    pending: "待验收",
+    passed: "已验收",
+    failed: "验收未通过",
+    stale: "待复验",
+  })[a?.status ?? "pending"];
 export type Snapshot = {
+  acceptance?: Acceptance;
   project: Project;
   tasks: Task[];
   agents: Agent[];

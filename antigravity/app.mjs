@@ -9,7 +9,12 @@ import {
   update,
   token,
 } from "./graph.mjs";
-import { viewData, createLocal, reviewActivity } from "./server.mjs";
+import {
+  viewData,
+  createLocal,
+  reviewActivity,
+  recordAcceptance,
+} from "./server.mjs";
 import { call } from "./context.mjs";
 import { tools } from "./tools.mjs";
 import { registerProjects } from "./projects.mjs";
@@ -85,7 +90,10 @@ const list = [
     description: "Apply a manual change from the AgentGraph editor.",
     inputSchema: schema(
       {
-        route: { enum: ["projects", "update", "review"], type: "string" },
+        route: {
+          enum: ["projects", "update", "review", "acceptance"],
+          type: "string",
+        },
         body: { type: "object" },
       },
       ["route", "body"],
@@ -104,6 +112,7 @@ async function invoke({ name, arguments: a = {} }) {
   if (name === "graph_view_data" || name === "graph_view_edit") {
     let value;
     if (name === "graph_view_data") value = await data(a.route);
+    else if (a.route === "acceptance") value = recordAcceptance(db, a.body);
     else if (a.route === "review") value = await reviewActivity(db, a.body);
     else if (a.route === "projects") value = createLocal(db, a.body);
     else if (a.route === "update")

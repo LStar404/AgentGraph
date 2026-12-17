@@ -21,11 +21,24 @@ export const brief = (t) => ({
 export function query(db, p, a, who) {
   const {
     project: pr,
+    acceptance: gate,
     tasks,
     critical,
 
     revision,
   } = snapshot(db, p, true);
+  const decision =
+    gate.status === "open"
+      ? {}
+      : {
+          acceptance: {
+            status: gate.status,
+            ...(gate.note && {
+              note: gate.note.slice(0, 200),
+              last: gate.outcome,
+            }),
+          },
+        };
   const by = new Map(tasks.map((t) => [t.id, t]));
   const get = (id) => {
     check(by.has(id), "未找到 " + id);
@@ -196,6 +209,7 @@ export function query(db, p, a, who) {
       .all(p, p)
       .map((e) => [e.task, clip(e.title, 55), clip(e.reason, 80), e.seq]);
     return {
+      ...decision,
       goal: clip(pr.goal, 280),
       revision,
       open: unfinished.length,
@@ -240,6 +254,7 @@ export function query(db, p, a, who) {
   }
   const recent = history(db, p, "", 100);
   return {
+    ...decision,
     goal: pr.goal,
     revision,
     actor: who,
