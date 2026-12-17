@@ -1384,3 +1384,22 @@ option {
     margin-right: 6px;
   }
 }
+
+/* Short host frames need room for wrapped notices above the graph and nav. */
+@media (max-height: 480px) {
+  #root:has(> main > article) {
+    position: relative;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  main:has(> article) {
+    min-height: 426px;
+    position: relative;
+  }
+  main > .details {
+    top: 0;
+  }
+  .station-list {
+    overscroll-behavior: auto;
+  }
+}

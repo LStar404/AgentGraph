@@ -110,9 +110,21 @@ try {
   await page.getByText("交付 0 / 1").waitFor();
   writeFileSync(join(folder, "PROGRESS.md"), "new local activity");
   await page.locator(".overview-row").first().click();
+  // Keep the default 300 x 150 embed. A wrapping activity message once put
+  // the review action behind the bottom navigation on Linux.
+  assert.deepEqual(
+    await page.locator("body").evaluate(() => [innerWidth, innerHeight]),
+    [300, 150],
+  );
   await page.locator(".review-open").click();
   await page.locator(".review-action").first().click();
   await page.getByRole("button", { name: "撤销标记" }).click();
+  await page.getByRole("button", { name: "关闭核对" }).click();
+  await host.locator("iframe").evaluate((frame) => {
+    frame.width = "430";
+    frame.height = "680";
+  });
+  await page.locator(".review-open").click();
   await page.getByRole("button", { name: "关闭核对" }).click();
   await page.getByRole("link", { name: "返回总览" }).click();
   await app.write([{ id: "a", version: 1, checkpoint: "实现完成，等待校验" }]);
