@@ -63,13 +63,12 @@ try {
     assert.equal(await page.locator(".overview-row").count(), 1);
     await page.locator(".overview-row").click();
     await page.locator("nav").waitFor();
-    assert.equal(
-      await page
-        .locator(".node .status.active svg")
-        .first()
-        .evaluate((el) => getComputedStyle(el).animationName),
-      "agentgraph-spin",
-    );
+    // The graph node can mount before its animation style is applied.
+    // Keep requiring the exact animation, but allow the UI to settle.
+    await page.waitForFunction(() => {
+      const icon = document.querySelector(".node .status.active svg");
+      return icon && getComputedStyle(icon).animationName === "agentgraph-spin";
+    }, undefined, { timeout: 8000 });
     assert.equal(await page.getByLabel("切换项目").inputValue(), main.id);
     assert.equal(page.url(), url + "&id=" + main.id);
     assert.ok(
