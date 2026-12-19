@@ -87,6 +87,7 @@ function mount(panel = true) {
       for (const stop of dispose.reverse()) stop();
     },
     staleRoute,
+    tool,
   };
 }
 let desktop = true;
@@ -110,6 +111,8 @@ const server = createServer((req, res) => {
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const url = "http://127.0.0.1:" + server.address().port + "/api/agentgraph";
 let app = mount();
+assert.match(app.tool.description, /Use proactively/);
+assert.match(app.tool.description, /initialize a concise task tree/);
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || "chrome",
 });
@@ -119,8 +122,121 @@ try {
   await host.goto(new URL(url).origin);
   const page = host.frameLocator("iframe");
   await page.getByText("海岸样例").waitFor();
+  const boardFrame = host
+    .frames()
+    .find((frame) => frame.url().includes("/api/agentgraph/board"));
+  assert.ok(boardFrame, "AgentGraph board frame is mounted");
+  const hostTokens = {
+    "--dsw-alias-bg-base": "rgba(24, 28, 36, 0.35)",
+    "--dsw-alias-bg-layer-1": "rgb(31, 36, 45)",
+    "--dsw-alias-bg-layer-2": "rgb(42, 47, 57)",
+    "--dsw-alias-bg-layer-3": "rgb(50, 55, 65)",
+    "--dsw-alias-label-primary": "rgb(250, 250, 250)",
+    "--dsw-alias-label-primary-inverted": "rgb(25, 30, 40)",
+    "--dsw-alias-label-secondary": "rgb(190, 200, 214)",
+    "--dsw-alias-label-tertiary": "rgb(150, 160, 175)",
+    "--dsw-alias-border-l2": "rgba(255, 255, 255, 0.12)",
+    "--dsw-alias-border-l3": "rgba(255, 255, 255, 0.16)",
+    "--dsw-alias-interactive-bg-hover": "rgba(255, 255, 255, 0.08)",
+    "--dsw-alias-link": "rgb(122, 170, 255)",
+  };
+  await host.locator("iframe").evaluate((frame, tokens) => {
+    frame.contentWindow.postMessage(
+      { type: "agentgraph:host-theme", scheme: "dark", tokens },
+      location.origin,
+    );
+  }, hostTokens);
+  await boardFrame.waitForFunction(
+    () => document.documentElement.dataset.agentgraphHost === "dsh",
+  );
+  assert.deepEqual(
+    await boardFrame.locator("html").evaluate((root) => ({
+      host: root.dataset.host,
+      theme: root.dataset.theme,
+      canvas: getComputedStyle(root).backgroundColor,
+      rootScheme: getComputedStyle(root).colorScheme,
+      bodyScheme: getComputedStyle(document.body).colorScheme,
+      ink: getComputedStyle(root).getPropertyValue("--ink").trim(),
+      body: getComputedStyle(document.body).backgroundColor,
+    })),
+    {
+      host: "dark",
+      theme: "dark",
+      canvas: "rgba(0, 0, 0, 0)",
+      rootScheme: "light",
+      bodyScheme: "dark",
+      ink: hostTokens["--dsw-alias-label-primary"],
+      body: "rgba(0, 0, 0, 0)",
+    },
+  );
+  assert.equal(
+    await page.locator('select[aria-label="外观"]').count(),
+    0,
+    "embedded AgentGraph does not expose the standalone theme selector",
+  );
+  const lightHostTokens = {
+    "--dsw-alias-bg-layer-1": "rgb(248, 250, 254)",
+    "--dsw-alias-label-primary": "rgb(30, 38, 56)",
+    "--dsw-alias-label-primary-inverted": "rgb(255, 255, 255)",
+    "--dsw-alias-label-secondary": "rgb(78, 92, 116)",
+    "--dsw-alias-border-l2": "rgba(30, 38, 56, 0.14)",
+    "--dsw-alias-border-l3": "rgba(30, 38, 56, 0.24)",
+  };
+  await host.locator("iframe").evaluate((frame, tokens) => {
+    frame.contentWindow.postMessage(
+      { type: "agentgraph:host-theme", scheme: "light", tokens },
+      location.origin,
+    );
+  }, lightHostTokens);
+  await boardFrame.waitForFunction(
+    () => document.documentElement.dataset.theme === "light",
+  );
+  const lightTheme = await boardFrame.locator("html").evaluate((root) => {
+    const probe = document.createElement("div");
+    probe.style.background = "var(--rail)";
+    document.body.append(probe);
+    const rail = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return {
+      host: root.dataset.host,
+      theme: root.dataset.theme,
+      bodyScheme: getComputedStyle(document.body).colorScheme,
+      ink: getComputedStyle(root).getPropertyValue("--ink").trim(),
+      rail,
+    };
+  });
+  assert.equal(lightTheme.host, "light");
+  assert.equal(lightTheme.theme, "light");
+  assert.equal(lightTheme.bodyScheme, "light");
+  assert.equal(lightTheme.ink, lightHostTokens["--dsw-alias-label-primary"]);
+  assert.match(
+    lightTheme.rail,
+    /0\.68|68%/,
+    "missing optional host tokens fall back without breaking the theme",
+  );
+  await host.locator("iframe").evaluate((frame, tokens) => {
+    frame.contentWindow.postMessage(
+      { type: "agentgraph:host-theme", scheme: "dark", tokens },
+      location.origin,
+    );
+  }, hostTokens);
+  await boardFrame.waitForFunction(
+    () => document.documentElement.dataset.theme === "dark",
+  );
   await app.write([{ id: "a", title: "潮位校准", state: "active" }]);
   await page.getByText("潮位校准").waitFor();
+  assert.match(
+    await boardFrame.locator("html").evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.background = "var(--surface)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    }),
+    /0\.88|88%/,
+    "DSH task cards use the translucent host surface",
+  );
   assert.deepEqual(JSON.parse(await app.preview()).eligible, ["a"]);
   assert.deepEqual(JSON.parse(await app.preview([])).eligible, []);
   await assert.rejects(
@@ -144,6 +260,29 @@ try {
     frame.width = "430";
     frame.height = "680";
   });
+  await page.locator(".node").first().waitFor();
+  for (const selector of [".node", ".controls"]) {
+    const background = await page
+      .locator(selector)
+      .first()
+      .evaluate((node) => getComputedStyle(node).backgroundColor);
+    assert.match(
+      background,
+      /0\.88|88%/,
+      selector + " uses the translucent host surface",
+    );
+    assert.notEqual(background, "rgb(38, 38, 38)");
+  }
+  await page.getByRole("button", { name: "新增任务" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  assert.match(
+    await dialog.evaluate((node) => getComputedStyle(node).backgroundColor),
+    /0\.88|88%/,
+    "dialog uses the translucent host surface",
+  );
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await dialog.waitFor({ state: "hidden" });
   await page.locator(".review-open").click();
   await page.getByRole("button", { name: "关闭核对" }).click();
   await page.getByRole("link", { name: "返回总览" }).click();

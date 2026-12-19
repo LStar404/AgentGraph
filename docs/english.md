@@ -122,6 +122,8 @@ Send this to your assistant in a project conversation, or add tasks directly in 
 Use AgentGraph to map the project plan. Reuse existing task IDs. Identify work that can run in parallel and tasks that must wait. Record test evidence, blockers and next steps at each milestone.
 ```
 
+On DeepSeek Harness, the `agentgraph` tool description prompts the assistant to read progress proactively for substantial multi-step work. When the workspace has no tasks yet, it also prompts the assistant to build a concise task tree from the goal you explicitly state. Task discovery remains model-driven: the plugin does not infer tasks from directory or file names, nor turn every small request into tracked work.
+
 ## Trace a blocked delivery
 
 In the [interactive demo](https://makery666.github.io/AgentGraph/?lang=en#demo), click **Simulate commit**. The count stays at **1/4**. Calibrate the tide stations first, then open forecast evaluation. It still needs a historical replay because two stations lack timestamps. Restore them to unlock evaluation.

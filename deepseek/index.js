@@ -53,7 +53,7 @@ export function apply(ctx) {
     defineTool({
       name: "agentgraph",
       description:
-        "Multi-stage work: read focus once. Batch milestone changes as a JSON string. Use id, title, optional parent, deps (IDs), state (todo, active, review, done, blocked, paused, cancelled). Each edit needs version (ids[i] → versions[i]). Use review for outstanding checks, done with evidence for verified tasks only. Address failed acceptance. Blocked needs blocker. Reuse IDs.",
+        "Use proactively for substantial multi-stage work, even if the user did not mention AgentGraph. Read focus once first; if this workspace has no tasks, initialize a concise task tree from the user's explicit goal. Batch milestone changes as a JSON string. Use id, title, optional parent, deps (IDs), state (todo, active, review, done, blocked, paused, cancelled). Each edit needs version (ids[i] → versions[i]). Use review for outstanding checks, done with evidence for verified tasks only. Address failed acceptance. Blocked needs blocker. Skip small single-step requests; never invent requirements, progress, or evidence. Reuse IDs.",
       parameters: {
         view: {
           type: "string",
