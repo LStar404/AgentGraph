@@ -467,50 +467,6 @@ function ProjectLink({ project: p }: { project: Summary }) {
   );
 }
 
-function BoardSummary({ projects }: { projects: Summary[] }) {
-  const [expanded, setExpanded] = useState(() => innerHeight >= 540);
-  const count = (key: "active" | "blocked" | "done" | "review") =>
-    projects.reduce((n, p) => n + p[key], 0);
-  const highlights = projects
-    .filter((p) => p.blocked || p.active || p.review)
-    .sort((a, b) => b.blocked - a.blocked || b.active - a.active);
-  return (
-    <section className="ag-summary" aria-label="看板摘要">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls="ag-highlights"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <strong>摘要</strong>
-        <span>执行中 {count("active")}</span>
-        <span>阻塞 {count("blocked")}</span>
-        <span>完成 {count("done")}</span>
-        <ChevronRight size={14} />
-      </button>
-      <div id="ag-highlights" hidden={!expanded}>
-        {highlights.length ? (
-          highlights.map((p) => (
-            <a key={p.id} href={"/?overview=1&id=" + encodeURIComponent(p.id)}>
-              <span>
-                {p.name} ·{" "}
-                {p.blocked
-                  ? p.blocked + " 项阻塞"
-                  : p.active
-                    ? p.active + " 项执行中"
-                    : p.review + " 项待验证"}
-              </span>
-              <strong>{p.checkpoint || p.focus}</strong>
-            </a>
-          ))
-        ) : (
-          <p>共 {projects.length} 个项目，暂无执行中、阻塞或待验证的任务。</p>
-        )}
-      </div>
-    </section>
-  );
-}
-
 export function Overview() {
   const [historyTab, setThreads] = useState(
     !host && location.hash === "#threads",
@@ -585,7 +541,6 @@ export function Overview() {
         </div>
         <Theme />
       </header>
-      {!host && revision && projects && <BoardSummary projects={projects} />}
       <main
         className={"overview" + (threads ? " ag-history" : "")}
         aria-label="项目总览"

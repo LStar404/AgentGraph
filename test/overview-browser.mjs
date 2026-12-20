@@ -160,15 +160,8 @@ try {
   await page.setViewportSize({ width: 318, height: 419 });
   await page.getByText("历史对话", { exact: true }).click();
   await page.getByText("共 24 条对话").waitFor();
-  const summary = page.getByRole("region", { name: "看板摘要" });
-  const toggleSummary = summary.getByRole("button");
-  assert.equal(await toggleSummary.getAttribute("aria-expanded"), "false");
-  await toggleSummary.click();
-  assert.equal(await toggleSummary.getAttribute("aria-expanded"), "true");
-  const top = await summary.boundingBox(),
-    bottom = await page.locator(".ag-conversations").boundingBox();
-  assert.ok(top.y + top.height <= bottom.y && bottom.height > 100);
-  await toggleSummary.click();
+  const list = await page.locator(".ag-conversations").boundingBox();
+  assert.ok(list && list.height >= 140 && list.y + list.height <= 420);
   assert.equal(await page.locator(".ag-entry").count(), 24);
   assert.ok(
     (await page.locator(".ag-entry").first().innerText()).includes("#23"),
