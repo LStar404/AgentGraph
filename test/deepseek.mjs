@@ -29,11 +29,24 @@ writeFileSync(
 );
 const { apply } = await import(pathToFileURL(join(base, "package/index.js")));
 let route;
-function mount(panel = true) {
+function mount(panel = true, live = []) {
   const dispose = [];
+  const listeners = new Map();
+  const warnings = [];
   let tool;
   apply({
     inject(names, fn) {
+      if (names.length === 1 && names[0] === "sessions") {
+        fn({
+          sessions: { list: () => live.map((item) => item.session) },
+          logger: { warn: (...args) => warnings.push(args.join(" ")) },
+          on(name, listener) {
+            listeners.set(name, [...(listeners.get(name) || []), listener]);
+          },
+          effect: (fn) => dispose.push(fn()),
+        });
+        return;
+      }
       assert.deepEqual(names, ["webServer", "workspaceRegistry"]);
       if (panel) fn(this);
     },
@@ -88,6 +101,10 @@ function mount(panel = true) {
     },
     staleRoute,
     tool,
+    warnings,
+    emit(name, ...args) {
+      for (const listener of listeners.get(name) || []) listener(...args);
+    },
   };
 }
 let desktop = true;
@@ -324,8 +341,132 @@ try {
   assert.notEqual((await cli.read(handoff)).revision, first.revision);
   cli.shutdown();
   await assert.rejects(cli.read(handoff), /停用/);
+  // The packaged Host observes committed DSH events, without touching session
+  // logs. A live session is mirrored as a parent task plus its native todo
+  // children; completion, reopening and disposal follow the event feed.
+  const monitored = join(base, "monitored");
+  mkdirSync(monitored, { recursive: true });
+  const monitorEvents = [
+    {
+      type: "session/title",
+      seq: 1,
+      time: 1797731000000,
+      data: { title: "本机会话自动同步" },
+    },
+    { type: "turn/start", seq: 2, time: 1797731001000, data: {} },
+    {
+      type: "todo/write",
+      seq: 3,
+      time: 1797731002000,
+      data: {
+        todos: [
+          { content: "自动识别正在处理的任务", status: "in_progress" },
+          { content: "等待运行回归测试", status: "pending" },
+        ],
+      },
+    },
+  ];
+  const packageGraph = await import(
+    pathToFileURL(join(base, "package/graph.mjs")).href
+  );
+  const observedDb = packageGraph.open();
+  const monitoredId = packageGraph.identify(monitored).id;
+  const monitorSession = {
+    id: "session-monitor-fixture",
+    header: { cwd: monitored, origin: undefined, delegationDepth: 0 },
+    readEvents: async () => [...monitorEvents],
+  };
+  const monitorApp = mount(false, [{ session: monitorSession }]);
+  const monitorView = async (predicate, reason) => {
+    for (let attempt = 0; attempt < 120; attempt++) {
+      if (packageGraph.project(observedDb, monitoredId)) {
+        const view = packageGraph.snapshot(observedDb, monitoredId);
+        if (predicate(view)) return view;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw Error(
+      "monitor did not converge: " +
+        reason +
+        " " +
+        JSON.stringify(monitorApp.warnings),
+    );
+  };
+  let observed = await monitorView(
+    (view) => view.tasks?.length === 3,
+    "initial session and todo plan",
+  );
+  let observedRoot = observed.tasks.find((task) => !task.parent);
+  assert.equal(observedRoot.title, "本机会话自动同步");
+  assert.equal(observedRoot.state, "active");
+  assert.deepEqual(
+    observed.tasks
+      .filter((task) => task.parent === observedRoot.id)
+      .map((task) => task.state),
+    ["active", "todo"],
+  );
+  assert.equal(
+    observed.tasks.find((task) => task.title === "自动识别正在处理的任务")
+      .source,
+    "import",
+  );
+  monitorEvents.push({
+    type: "todo/write",
+    seq: 4,
+    time: 1797731003000,
+    data: {
+      todos: [
+        { content: "自动识别正在处理的任务", status: "completed" },
+        { content: "等待运行回归测试", status: "completed" },
+      ],
+    },
+  });
+  monitorApp.emit("session/event", monitorSession, monitorEvents.at(-1));
+  observed = await monitorView(
+    (view) => view.tasks?.filter((task) => task.state === "done").length === 2,
+    "native todo completion",
+  );
+  assert.equal(observed.tasks.find((task) => !task.parent).state, "active");
+  monitorEvents.push({
+    type: "turn/end",
+    seq: 5,
+    time: 1797731004000,
+    data: { reason: { kind: "completed" } },
+  });
+  monitorApp.emit("session/event", monitorSession, monitorEvents.at(-1));
+  observed = await monitorView(
+    (view) => view.tasks?.find((task) => !task.parent).state === "done",
+    "completed turn",
+  );
+  observedRoot = observed.tasks.find((task) => !task.parent);
+  assert.match(observedRoot.evidence, /turn\/end #5/);
+  assert.equal(observedRoot.status, "done");
+  assert.equal(
+    observed.acceptance.status,
+    "pending",
+    "automatic completion waits for AgentGraph acceptance",
+  );
+  monitorEvents.push({
+    type: "turn/start",
+    seq: 6,
+    time: 1797731005000,
+    data: {},
+  });
+  monitorApp.emit("session/event", monitorSession, monitorEvents.at(-1));
+  observed = await monitorView(
+    (view) => view.tasks?.find((task) => !task.parent).state === "active",
+    "reopened turn",
+  );
+  monitorApp.emit("session/disposed", monitorSession);
+  observed = await monitorView(
+    (view) => view.tasks?.find((task) => !task.parent).state === "paused",
+    "disposed session",
+  );
+  assert.deepEqual(monitorApp.warnings, []);
+  observedDb.close();
+  monitorApp.shutdown();
   console.log(
-    "PASS DSH headless pagination, desktop forwarding, Web, live UI, stale tool and handler, resume",
+    "PASS DSH headless pagination, desktop forwarding, Web, live UI, stale tool and handler, resume, automatic session monitoring",
   );
 } finally {
   await browser.close();

@@ -122,7 +122,14 @@ Send this to your assistant in a project conversation, or add tasks directly in 
 Use AgentGraph to map the project plan. Reuse existing task IDs. Identify work that can run in parallel and tasks that must wait. Record test evidence, blockers and next steps at each milestone.
 ```
 
-On DeepSeek Harness, the `agentgraph` tool description prompts the assistant to read progress proactively for substantial multi-step work. When the workspace has no tasks yet, it also prompts the assistant to build a concise task tree from the goal you explicitly state. Task discovery remains model-driven: the plugin does not infer tasks from directory or file names, nor turn every small request into tracked work.
+On DeepSeek Harness, the `agentgraph` tool description prompts the assistant to read progress proactively for substantial multi-step work. When the workspace has no tasks yet, it also prompts the assistant to build a concise task tree from the goal you explicitly state. That guidance is not proof that a model acted, and the plugin does not infer tasks from directory or file names.
+
+The DSH integration also **automatically mirrors the local logs of live sessions into AgentGraph** without waiting for an assistant to call `agentgraph`:
+
+- Each top-level session maps to the project for its working directory, with the session title as a root task. An open turn is shown as in progress. After DSH reports a completed turn, the root completes only when its planned items are all complete. Errors, blocked turns and output ceilings are shown as blocked; a user interruption is shown as paused. A session without a native todo list still mirrors its root task.
+- When the model submits its plan through DSH's native `todo_write`, each item becomes a child of that root: `pending → todo`, `in_progress → active`, `completed → done`. DSH replaces the whole list: unfinished items dropped from the new list are cancelled, completed history is kept, and an item that returns can reopen. DSH clears its own current-list projection at the next turn start; this mirror retains the last committed list until the model submits another one, so work continuing across turns does not vanish from the graph.
+- Evidence on an automatically completed item states that this is DSH model-reported plan/execution status, not independent acceptance. AgentGraph acceptance still needs a separate decision. Subsequent refreshes do not overwrite or recreate tasks you edit or delete by hand in AgentGraph.
+- The bridge only reads committed DSH title, turn-boundary and native `todo_write` events. It does not inspect files or tool arguments to guess tasks, and it never writes back to DSH. It monitors only top-level sessions live in the current Host; subagent sessions are not mirrored separately. Leaving the live process pauses the root task, and reopening the session resumes synchronization.
 
 ## Trace a blocked delivery
 
