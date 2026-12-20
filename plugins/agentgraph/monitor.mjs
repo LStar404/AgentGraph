@@ -1,12 +1,20 @@
 import { createHash } from "node:crypto";
 import { isAbsolute, basename } from "node:path";
-import { init, identify, project, rows, update } from "./graph.mjs";
+import {
+  derive,
+  init,
+  identify,
+  project,
+  rows,
+  tx,
+  updateInTransaction,
+} from "./graph.mjs";
 
 /*
- * Mirror the live DSH session process into AgentGraph. DSH already records a
- * native todo/write plan and turn boundaries in its append-only session log.
- * This bridge reads those committed events only; it never writes to DSH or
- * infers work from filenames, shell commands, tool arguments or message text.
+ * Mirror live DSH sessions into AgentGraph. DSH already records a native
+ * todo/write plan and turn boundaries in its append-only session log. This
+ * bridge reads those committed events only; it never writes to DSH or infers
+ * work from filenames, shell commands, tool arguments or message text.
  */
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const sessionKey = (id) => hash("dsh-session\0" + id).slice(0, 12);
@@ -164,6 +172,41 @@ export function desiredTasks(state, sessionId) {
   return out;
 }
 
+/* A desired DSH state plus the last AgentGraph snapshot yields the minimal
+ * allowed patch. A null result means an idempotent refresh. */
+function changeFor(old, d, reason = "DSH 会话自动同步") {
+  const add = {};
+  for (const key of ["title", "parent", "state", "source", "description"])
+    if (d[key] !== undefined && old?.[key] !== d[key]) add[key] = d[key];
+  if (d.state === "done") {
+    if (
+      (old?.state !== "done" || !old?.evidence) &&
+      old?.evidence !== d.evidence
+    )
+      add.evidence = d.evidence;
+  } else if (old?.evidence) add.evidence = "";
+  if (d.state === "blocked") {
+    if (old?.blocker !== d.blocker) add.blocker = d.blocker;
+  } else if (old?.blocker) add.blocker = "";
+  if (old && !Object.keys(add).length) return null;
+  if (!old) {
+    Object.assign(add, {
+      title: d.title,
+      state: d.state,
+      source: "import",
+      description: d.description,
+    });
+    if (d.parent !== undefined) add.parent = d.parent;
+    if (d.state === "done") add.evidence = d.evidence;
+    if (d.state === "blocked") add.blocker = d.blocker;
+  }
+  return {
+    ...(old ? { id: d.id, version: old.version } : { id: d.id }),
+    ...add,
+    reason,
+  };
+}
+
 const schema = `CREATE TABLE IF NOT EXISTS ${syncTable} (
   p TEXT NOT NULL,
   session TEXT NOT NULL,
@@ -177,10 +220,16 @@ const schema = `CREATE TABLE IF NOT EXISTS ${syncTable} (
 )`;
 
 export class DshSessionSync {
-  constructor({ db, log = () => {}, clock = () => Date.now() }) {
+  constructor({
+    db,
+    log = () => {},
+    clock = () => Date.now(),
+    retryDelays = [200, 1000],
+  }) {
     this.db = db;
     this.log = log;
     this.clock = clock;
+    this.retryDelays = retryDelays;
     this.closed = false;
     this.jobs = new Map();
     this.gone = new Set();
@@ -226,16 +275,54 @@ export class DshSessionSync {
     if (existing) {
       existing.dirty = true;
       existing.session = session;
+      existing.epoch++;
       return;
     }
-    const job = { session, dirty: false };
+    const job = { session, dirty: false, epoch: 0 };
     this.jobs.set(id, job);
     this.enqueue(async () => {
+      let failures = 0;
       try {
-        do {
+        while (
+          !this.closed &&
+          !this.gone.has(id) &&
+          this.jobs.get(id) === job
+        ) {
           job.dirty = false;
-          await this.refresh(job.session);
-        } while (job.dirty && !this.closed && !this.gone.has(id));
+          const epoch = job.epoch;
+          let error = null;
+          try {
+            await this.refresh(
+              job.session,
+              () =>
+                this.jobs.get(id) === job &&
+                job.epoch === epoch &&
+                !this.gone.has(id),
+            );
+          } catch (cause) {
+            error = cause;
+            this.warn(cause);
+          }
+          if (this.closed || this.gone.has(id) || this.jobs.get(id) !== job)
+            return;
+          if (job.dirty) {
+            failures = 0;
+            continue;
+          }
+          if (!error) {
+            failures = 0;
+            break;
+          }
+          if (failures >= this.retryDelays.length) break;
+          const delay = this.retryDelays[failures++];
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, delay);
+          });
+          if (job.dirty) {
+            failures = 0;
+            continue;
+          }
+        }
       } finally {
         if (this.jobs.get(id) === job) this.jobs.delete(id);
       }
@@ -258,16 +345,15 @@ export class DshSessionSync {
       if (!this.closed) return this.pauseMissing(live);
     });
   }
-  async refresh(session) {
+  async refresh(session, current = () => true) {
     if (this.closed) return null;
     const id = String(session?.id || "");
     if (!id || !this.eligible(session) || this.gone.has(id)) return null;
     const events = await session.readEvents();
-    if (this.closed || this.gone.has(id)) return null;
+    if (this.closed || this.gone.has(id) || !current()) return null;
     const fallback =
       basename(session.header.cwd.replace(/[\\/]+$/, "")) || "DSH 会话";
-    const state = foldSession(events, fallback);
-    return this.apply(id, session.header, state);
+    return this.apply(id, session.header, foldSession(events, fallback));
   }
   projectFor(header) {
     const located = identify(header.cwd);
@@ -289,184 +375,246 @@ export class DshSessionSync {
       .all(p, sessionId);
     const recs = new Map(managed.map((r) => [r.task, r]));
     const tasks = new Map(rows(this.db, p, "tasks").map((t) => [t.id, t]));
-    const desired = desiredTasks(state, sessionId);
-    const desiredIds = new Set(desired.map((d) => d.id));
-    const changes = [],
-      changed = [];
-    const markOverride = (task) =>
-      this.db
-        .prepare(
-          `UPDATE ${syncTable} SET overridden=1 WHERE p=? AND session=? AND task=?`,
-        )
-        .run(p, sessionId, task);
-    for (const d of desired) {
-      const rec = recs.get(d.id);
-      const old = tasks.get(d.id);
-      if (rec?.overridden) continue;
-      if (rec && !old) {
-        markOverride(d.id);
-        continue;
-      }
-      if (rec && old.version !== rec.version) {
-        markOverride(d.id);
-        continue;
-      }
-      if (!rec && old) {
-        markOverride(d.id);
-        continue;
-      }
-      const add = {};
-      for (const key of ["title", "parent", "state", "source", "description"])
-        if (d[key] !== undefined && old?.[key] !== d[key]) add[key] = d[key];
-      if (d.state === "done") {
-        if (
-          (old?.state !== "done" || !old?.evidence) &&
-          old?.evidence !== d.evidence
-        )
-          add.evidence = d.evidence;
-      } else if (old?.evidence) add.evidence = "";
-      if (d.state === "blocked") {
-        if (old?.blocker !== d.blocker) add.blocker = d.blocker;
-      } else if (old?.blocker) add.blocker = "";
-      if (old && !Object.keys(add).length) continue;
-      if (!old) {
-        Object.assign(add, {
-          title: d.title,
-          state: d.state,
-          source: "import",
-          description: d.description,
-        });
-        if (d.parent !== undefined) add.parent = d.parent;
-        if (d.state === "done") add.evidence = d.evidence;
-        if (d.state === "blocked") add.blocker = d.blocker;
-      }
-      changes.push({
-        ...(old ? { id: d.id, version: old.version } : { id: d.id }),
-        ...add,
-        reason: "DSH 会话自动同步",
-      });
-      changed.push(d);
-    }
-    const at = this.now();
-    let receipt = null;
-    if (changes.length) {
-      receipt = update(
-        this.db,
-        p,
-        changes,
-        this.actor(sessionId),
-        this.identity(sessionId, state.title),
-      );
-      for (let i = 0; i < changes.length; i++) {
-        const d = changed[i];
-        this.db
-          .prepare(
-            `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden) VALUES(?,?,?,?,?,?,?,0) ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced`,
-          )
-          .run(
-            p,
-            sessionId,
-            d.id,
-            d.kind || (d.parent ? "todo" : "session"),
-            receipt.versions[i],
-            d.state,
-            at,
-          );
-      }
-    }
+    const [rootDesired, ...todoDesired] = desiredTasks(state, sessionId);
+    const desiredIds = new Set([
+      rootDesired.id,
+      ...todoDesired.map((d) => d.id),
+    ]);
+    const overrides = new Set();
     const stale = [];
     for (const rec of managed) {
       if (rec.kind !== "todo" || rec.overridden || desiredIds.has(rec.task))
         continue;
       const old = tasks.get(rec.task);
-      if (!old) {
-        markOverride(rec.task);
-        continue;
-      }
-      if (old.version !== rec.version) {
-        markOverride(rec.task);
+      if (!old || old.version !== rec.version) {
+        overrides.add(rec.task);
         continue;
       }
       if (["done", "cancelled"].includes(old.state)) continue;
       stale.push({
-        id: rec.task,
-        version: old.version,
-        state: "cancelled",
-        evidence: "",
-        blocker: "",
-        reason: "DSH 计划已替换，此条目不在最新 todo_write 清单",
+        d: { id: rec.task, kind: "todo", state: "cancelled" },
+        change: {
+          id: rec.task,
+          version: old.version,
+          state: "cancelled",
+          evidence: "",
+          blocker: "",
+          reason: "DSH 计划已替换，此条目不在最新 todo_write 清单",
+        },
       });
     }
-    if (stale.length) {
-      receipt = update(
-        this.db,
-        p,
-        stale,
-        this.actor(sessionId),
-        this.identity(sessionId, state.title),
-      );
-      for (let i = 0; i < stale.length; i++)
+    const rootRec = recs.get(rootDesired.id),
+      rootOld = tasks.get(rootDesired.id);
+    let rootManaged = true;
+    if (rootRec?.overridden) rootManaged = false;
+    else if (rootRec && (!rootOld || rootOld.version !== rootRec.version)) {
+      overrides.add(rootDesired.id);
+      rootManaged = false;
+    } else if (!rootRec && rootOld) rootManaged = false;
+    const rootPlan = [],
+      childPlan = [...stale];
+    if (rootManaged) {
+      let provisional = rootDesired;
+      if (
+        rootDesired.state === "done" &&
+        !(rootOld?.state === "done" && rootOld.evidence)
+      ) {
+        provisional = { ...rootDesired, state: "active" };
+        delete provisional.evidence;
+      }
+      const change = changeFor(rootOld, provisional);
+      if (change)
+        rootPlan.push({
+          d: { id: rootDesired.id, kind: "session", state: provisional.state },
+          change,
+        });
+    }
+    for (const d of todoDesired) {
+      const rec = recs.get(d.id),
+        old = tasks.get(d.id);
+      if (rec?.overridden) continue;
+      if (rec && (!old || old.version !== rec.version)) {
+        overrides.add(d.id);
+        continue;
+      }
+      if (!rec && old) {
+        overrides.add(d.id);
+        continue;
+      }
+      const change = changeFor(old, d);
+      if (change)
+        childPlan.push({
+          d: { id: d.id, kind: "todo", state: d.state },
+          change,
+        });
+    }
+    // Even with no provisional diff, a completed turn must enter the
+    // transaction below to re-evaluate the final child graph for root done.
+    if (
+      !rootPlan.length &&
+      !childPlan.length &&
+      !overrides.size &&
+      !(rootManaged && rootDesired.state === "done")
+    )
+      return { project: p, createdOrUpdated: 0, cancelled: 0 };
+    const at = this.now();
+    const changedIds = new Set();
+    tx(this.db, () => {
+      const actor = this.actor(sessionId),
+        identity = this.identity(sessionId, state.title);
+      const applyBatch = (batch, progress = false) => {
+        if (!batch.length) return;
+        const receipt = updateInTransaction(
+          this.db,
+          p,
+          batch.map((x) => x.change),
+          actor,
+          identity,
+        );
+        for (let i = 0; i < batch.length; i++) {
+          const { d } = batch[i];
+          this.db
+            .prepare(
+              `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden) VALUES(?,?,?,?,?,?,?,0) ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced`,
+            )
+            .run(p, sessionId, d.id, d.kind, receipt.versions[i], d.state, at);
+          if (progress) changedIds.add(d.id);
+        }
+      };
+      applyBatch(rootPlan, true);
+      const staleIds = new Set(stale.map((x) => x.d.id));
+      if (childPlan.length) {
+        const receipt = updateInTransaction(
+          this.db,
+          p,
+          childPlan.map((x) => x.change),
+          actor,
+          identity,
+        );
+        for (let i = 0; i < childPlan.length; i++) {
+          const { d } = childPlan[i];
+          this.db
+            .prepare(
+              `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden) VALUES(?,?,?,?,?,?,?,0) ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced`,
+            )
+            .run(p, sessionId, d.id, d.kind, receipt.versions[i], d.state, at);
+          if (!staleIds.has(d.id)) changedIds.add(d.id);
+        }
+      }
+      if (rootManaged && rootDesired.state === "done") {
+        // AgentGraph decides completion from the final child graph. A human-
+        // reopened child or manual branch can keep the root open. Probe that
+        // exact graph in memory before committing the root transition.
+        const fresh = rows(this.db, p, "tasks");
+        const current = fresh.find((t) => t.id === rootDesired.id);
+        if (current) {
+          const trial = fresh.map((t) => ({ ...t }));
+          const trialRoot = trial.find((t) => t.id === rootDesired.id);
+          trialRoot.state = "done";
+          if (!trialRoot.evidence) trialRoot.evidence = rootDesired.evidence;
+          derive(trial);
+          const target =
+            trialRoot.status === "done"
+              ? rootDesired
+              : { ...rootDesired, state: "active" };
+          const finalChange = changeFor(current, target);
+          if (finalChange) {
+            applyBatch(
+              [
+                {
+                  d: {
+                    id: rootDesired.id,
+                    kind: "session",
+                    state: target.state,
+                  },
+                  change: finalChange,
+                },
+              ],
+              true,
+            );
+          }
+        }
+      }
+      for (const id of overrides)
         this.db
           .prepare(
-            `UPDATE ${syncTable} SET version=?, state=?, synced=? WHERE p=? AND session=? AND task=?`,
+            `UPDATE ${syncTable} SET overridden=1 WHERE p=? AND session=? AND task=?`,
           )
-          .run(receipt.versions[i], "cancelled", at, p, sessionId, stale[i].id);
-    }
+          .run(p, sessionId, id);
+    });
     return {
       project: p,
-      createdOrUpdated: changes.length,
+      createdOrUpdated: changedIds.size,
       cancelled: stale.length,
     };
   }
   pauseSession(sessionId) {
-    const rows = this.db
-      .prepare(`SELECT * FROM ${syncTable} WHERE session=? AND kind='session'`)
+    const recs = this.db
+      .prepare(`SELECT * FROM ${syncTable} WHERE session=?`)
       .all(sessionId);
-    for (const rec of rows) {
+    const changes = [],
+      updates = [],
+      overrides = [];
+    let p = "",
+      name = "DSH 会话";
+    for (const rec of recs) {
       if (rec.overridden) continue;
       const old = this.db
         .prepare("SELECT data FROM tasks WHERE p=? AND id=?")
         .get(rec.p, rec.task);
       if (!old) continue;
       const task = JSON.parse(old.data);
+      p = rec.p;
+      if (rec.kind === "session") name = task.title;
       if (task.version !== rec.version) {
+        overrides.push(rec);
+        continue;
+      }
+      if (!["active", "todo"].includes(task.state)) continue;
+      changes.push({
+        id: rec.task,
+        version: task.version,
+        state: "paused",
+        evidence: "",
+        blocker: "",
+        reason: "DSH 会话已不在本机活跃进程中",
+      });
+      updates.push(rec);
+    }
+    if (!changes.length && !overrides.length) return;
+    const at = this.now(),
+      actor = this.actor(sessionId),
+      identity = this.identity(sessionId, name);
+    tx(this.db, () => {
+      if (changes.length) {
+        const receipt = updateInTransaction(
+          this.db,
+          p,
+          changes,
+          actor,
+          identity,
+        );
+        for (let i = 0; i < updates.length; i++)
+          this.db
+            .prepare(
+              `UPDATE ${syncTable} SET version=?, state=?, synced=? WHERE p=? AND session=? AND task=?`,
+            )
+            .run(
+              receipt.versions[i],
+              "paused",
+              at,
+              p,
+              sessionId,
+              changes[i].id,
+            );
+      }
+      for (const rec of overrides)
         this.db
           .prepare(
             `UPDATE ${syncTable} SET overridden=1 WHERE p=? AND session=? AND task=?`,
           )
-          .run(rec.p, rec.session, rec.task);
-        continue;
-      }
-      if (!["active", "todo"].includes(task.state)) continue;
-      const output = update(
-        this.db,
-        rec.p,
-        [
-          {
-            id: rec.task,
-            version: task.version,
-            state: "paused",
-            evidence: "",
-            blocker: "",
-            reason: "DSH 会话已不在本机活跃进程中",
-          },
-        ],
-        this.actor(sessionId),
-        this.identity(sessionId, task.title),
-      );
-      this.db
-        .prepare(
-          `UPDATE ${syncTable} SET version=?, state=?, synced=? WHERE p=? AND session=? AND task=?`,
-        )
-        .run(
-          output.versions[0],
-          "paused",
-          this.now(),
-          rec.p,
-          sessionId,
-          rec.task,
-        );
-    }
+          .run(rec.p, sessionId, rec.task);
+    });
   }
   sessionGone(sessionId) {
     if (this.closed) return;
