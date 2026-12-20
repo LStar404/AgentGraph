@@ -136,7 +136,7 @@ export function desiredTasks(state, sessionId) {
         "，" +
         stamp(turn.time) +
         "）；由会话日志自动同步，状态来自模型执行报告，不是独立验收。";
-    } else root.state = "active";
+    } else root.state = "paused";
   } else if (turn.state === "blocked") {
     root.state = "blocked";
     root.blocker = (
@@ -216,6 +216,7 @@ const schema = `CREATE TABLE IF NOT EXISTS ${syncTable} (
   state TEXT,
   synced TEXT NOT NULL,
   overridden INTEGER NOT NULL DEFAULT 0,
+  scope TEXT NOT NULL DEFAULT 'active',
   PRIMARY KEY (p, session, task)
 )`;
 
@@ -233,8 +234,17 @@ export class DshSessionSync {
     this.closed = false;
     this.jobs = new Map();
     this.gone = new Set();
+    this.monitored = new Set();
     this.chain = Promise.resolve();
     db.exec(schema);
+    // Earlier builds mirrored every loaded session. Existing rows have no
+    // scope and are marked legacy so the live scan can remove them. Fresh
+    // rows are active-scope and are intentionally limited to running turns.
+    const columns = db.prepare(`PRAGMA table_info(${syncTable})`).all();
+    if (!columns.some((column) => column.name === "scope"))
+      db.exec(
+        `ALTER TABLE ${syncTable} ADD COLUMN scope TEXT NOT NULL DEFAULT 'legacy'`,
+      );
   }
   now() {
     return new Date(this.clock()).toISOString();
@@ -263,6 +273,7 @@ export class DshSessionSync {
   dispose() {
     this.closed = true;
     this.jobs.clear();
+    this.monitored.clear();
   }
   eligible(session) {
     return isTopLevel(session);
@@ -342,7 +353,9 @@ export class DshSessionSync {
       this.schedule(session);
     }
     return this.enqueue(() => {
-      if (!this.closed) return this.pauseMissing(live);
+      if (this.closed) return;
+      this.pruneLegacy();
+      this.pauseMissing(live);
     });
   }
   async refresh(session, current = () => true) {
@@ -353,7 +366,17 @@ export class DshSessionSync {
     if (this.closed || this.gone.has(id) || !current()) return null;
     const fallback =
       basename(session.header.cwd.replace(/[\\/]+$/, "")) || "DSH 会话";
-    return this.apply(id, session.header, foldSession(events, fallback));
+    const state = foldSession(events, fallback);
+    const running = state.turn.state === "running";
+    if (running) this.monitored.add(id);
+    else if (!this.monitored.has(id)) return null;
+    const result = this.apply(id, session.header, state);
+    if (result && running)
+      this.db
+        .prepare(`UPDATE ${syncTable} SET scope='active' WHERE session=?`)
+        .run(id);
+    if (result && !running) this.monitored.delete(id);
+    return result;
   }
   projectFor(header) {
     const located = identify(header.cwd);
@@ -381,27 +404,30 @@ export class DshSessionSync {
       ...todoDesired.map((d) => d.id),
     ]);
     const overrides = new Set();
-    const stale = [];
+    const removed = [];
     for (const rec of managed) {
       if (rec.kind !== "todo" || rec.overridden || desiredIds.has(rec.task))
         continue;
       const old = tasks.get(rec.task);
-      if (!old || old.version !== rec.version) {
+      if (!old) {
         overrides.add(rec.task);
         continue;
       }
-      if (["done", "cancelled"].includes(old.state)) continue;
-      stale.push({
-        d: { id: rec.task, kind: "todo", state: "cancelled" },
-        change: {
-          id: rec.task,
-          version: old.version,
-          state: "cancelled",
-          evidence: "",
-          blocker: "",
-          reason: "DSH 计划已替换，此条目不在最新 todo_write 清单",
-        },
-      });
+      if (old.version !== rec.version) {
+        overrides.add(rec.task);
+        continue;
+      }
+      // Keep an automatic item that a manual task still builds on. It turns
+      // into a user-owned anchor instead of leaving a dangling reference.
+      const referenced = [...tasks.values()].some(
+        (t) =>
+          t.id !== rec.task &&
+          (t.parent === rec.task ||
+            t.discovered === rec.task ||
+            (t.deps || []).includes(rec.task)),
+      );
+      if (referenced) overrides.add(rec.task);
+      else removed.push(rec);
     }
     const rootRec = recs.get(rootDesired.id),
       rootOld = tasks.get(rootDesired.id);
@@ -412,7 +438,7 @@ export class DshSessionSync {
       rootManaged = false;
     } else if (!rootRec && rootOld) rootManaged = false;
     const rootPlan = [],
-      childPlan = [...stale];
+      childPlan = [];
     if (rootManaged) {
       let provisional = rootDesired;
       if (
@@ -454,11 +480,13 @@ export class DshSessionSync {
       !rootPlan.length &&
       !childPlan.length &&
       !overrides.size &&
+      !removed.length &&
       !(rootManaged && rootDesired.state === "done")
     )
-      return { project: p, createdOrUpdated: 0, cancelled: 0 };
+      return { project: p, createdOrUpdated: 0, removed: 0 };
     const at = this.now();
     const changedIds = new Set();
+    let removedCount = 0;
     tx(this.db, () => {
       const actor = this.actor(sessionId),
         identity = this.identity(sessionId, state.title);
@@ -475,14 +503,31 @@ export class DshSessionSync {
           const { d } = batch[i];
           this.db
             .prepare(
-              `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden) VALUES(?,?,?,?,?,?,?,0) ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced`,
+              `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden,scope) VALUES(?,?,?,?,?,?,?,0,'active') ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced,scope='active'`,
             )
             .run(p, sessionId, d.id, d.kind, receipt.versions[i], d.state, at);
           if (progress) changedIds.add(d.id);
         }
       };
       applyBatch(rootPlan, true);
-      const staleIds = new Set(stale.map((x) => x.d.id));
+      for (const rec of removed) {
+        this.db
+          .prepare("DELETE FROM events WHERE p=? AND task=?")
+          .run(p, rec.task);
+        this.db
+          .prepare("DELETE FROM tasks WHERE p=? AND id=?")
+          .run(p, rec.task);
+        this.db
+          .prepare(
+            `DELETE FROM ${syncTable} WHERE p=? AND session=? AND task=?`,
+          )
+          .run(p, sessionId, rec.task);
+        removedCount++;
+      }
+      if (removed.length)
+        this.db
+          .prepare("UPDATE projects SET revision=revision+1 WHERE id=?")
+          .run(p);
       if (childPlan.length) {
         const receipt = updateInTransaction(
           this.db,
@@ -495,10 +540,10 @@ export class DshSessionSync {
           const { d } = childPlan[i];
           this.db
             .prepare(
-              `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden) VALUES(?,?,?,?,?,?,?,0) ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced`,
+              `INSERT INTO ${syncTable}(p,session,task,kind,version,state,synced,overridden,scope) VALUES(?,?,?,?,?,?,?,0,'active') ON CONFLICT(p,session,task) DO UPDATE SET kind=excluded.kind,version=excluded.version,state=excluded.state,synced=excluded.synced,scope='active'`,
             )
             .run(p, sessionId, d.id, d.kind, receipt.versions[i], d.state, at);
-          if (!staleIds.has(d.id)) changedIds.add(d.id);
+          changedIds.add(d.id);
         }
       }
       if (rootManaged && rootDesired.state === "done") {
@@ -538,14 +583,19 @@ export class DshSessionSync {
       for (const id of overrides)
         this.db
           .prepare(
-            `UPDATE ${syncTable} SET overridden=1 WHERE p=? AND session=? AND task=?`,
+            `UPDATE ${syncTable} SET overridden=1,scope='active' WHERE p=? AND session=? AND task=?`,
           )
           .run(p, sessionId, id);
+      this.db
+        .prepare(
+          `UPDATE ${syncTable} SET scope='active' WHERE p=? AND session=?`,
+        )
+        .run(p, sessionId);
     });
     return {
       project: p,
       createdOrUpdated: changedIds.size,
-      cancelled: stale.length,
+      removed: removedCount,
     };
   }
   pauseSession(sessionId) {
@@ -611,12 +661,94 @@ export class DshSessionSync {
       for (const rec of overrides)
         this.db
           .prepare(
-            `UPDATE ${syncTable} SET overridden=1 WHERE p=? AND session=? AND task=?`,
+            `UPDATE ${syncTable} SET overridden=1,scope='active' WHERE p=? AND session=? AND task=?`,
           )
           .run(rec.p, sessionId, rec.task);
     });
   }
+  pruneUnwanted(sessionId) {
+    const recs = this.db
+      .prepare(`SELECT * FROM ${syncTable} WHERE session=? AND scope!='active'`)
+      .all(sessionId);
+    if (!recs.length) return;
+    const p = recs[0].p;
+    const tasks = new Map(rows(this.db, p, "tasks").map((t) => [t.id, t]));
+    // Legacy roots and children belong to the same cleanup batch. Do not treat
+    // a sibling that is also being removed as a manual reference that pins
+    // its automatic parent.
+    const candidates = new Set(
+      recs
+        .filter((rec) => {
+          const old = tasks.get(rec.task);
+          return old && !rec.overridden && old.version === rec.version;
+        })
+        .map((rec) => rec.task),
+    );
+    tx(this.db, () => {
+      let changed = false;
+      for (const rec of recs) {
+        const old = tasks.get(rec.task);
+        if (!old) {
+          this.db
+            .prepare(
+              `DELETE FROM ${syncTable} WHERE p=? AND session=? AND task=?`,
+            )
+            .run(p, sessionId, rec.task);
+          continue;
+        }
+        const referenced = [...tasks.values()].some(
+          (t) =>
+            t.id !== rec.task &&
+            !candidates.has(t.id) &&
+            (t.parent === rec.task ||
+              t.discovered === rec.task ||
+              (t.deps || []).includes(rec.task)),
+        );
+        if (rec.overridden || old.version !== rec.version || referenced) {
+          this.db
+            .prepare(
+              `UPDATE ${syncTable} SET overridden=1,scope='active' WHERE p=? AND session=? AND task=?`,
+            )
+            .run(p, sessionId, rec.task);
+          continue;
+        }
+        this.db
+          .prepare("DELETE FROM events WHERE p=? AND task=?")
+          .run(p, rec.task);
+        this.db
+          .prepare("DELETE FROM tasks WHERE p=? AND id=?")
+          .run(p, rec.task);
+        this.db
+          .prepare(
+            `DELETE FROM ${syncTable} WHERE p=? AND session=? AND task=?`,
+          )
+          .run(p, sessionId, rec.task);
+        tasks.delete(rec.task);
+        changed = true;
+      }
+      if (changed)
+        this.db
+          .prepare("UPDATE projects SET revision=revision+1 WHERE id=?")
+          .run(p);
+    });
+  }
+  pruneLegacy() {
+    const recs = this.db
+      .prepare(
+        `SELECT DISTINCT session FROM ${syncTable} WHERE scope!='active'`,
+      )
+      .all();
+    for (const { session } of recs) {
+      if (this.monitored.has(session) || this.gone.has(session)) continue;
+      try {
+        this.pruneUnwanted(session);
+      } catch (error) {
+        this.warn(error);
+      }
+    }
+  }
   sessionGone(sessionId) {
+    this.monitored.delete(sessionId);
     if (this.closed) return;
     this.gone.add(sessionId);
     try {
@@ -627,13 +759,11 @@ export class DshSessionSync {
   }
   pauseMissing(live) {
     if (this.closed) return;
-    const recs = this.db
-      .prepare(`SELECT * FROM ${syncTable} WHERE kind='session'`)
-      .all();
-    for (const rec of recs) {
-      if (live.has(rec.session) || this.gone.has(rec.session)) continue;
+    for (const session of [...this.monitored]) {
+      if (live.has(session)) continue;
+      this.monitored.delete(session);
       try {
-        this.pauseSession(rec.session);
+        this.pauseSession(session);
       } catch (error) {
         this.warn(error);
       }

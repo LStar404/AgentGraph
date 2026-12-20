@@ -79,7 +79,7 @@ test("DSH fold recognizes only committed titles, turn boundaries and native todo
       foldSession([...events, finish(4, "completed")]),
       "session-demo",
     )[0].state,
-    "active",
+    "paused",
   );
   assert.equal(
     desiredTasks(
@@ -132,7 +132,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   );
   assert.ok(isTopLevel(session));
   const first = await sync.refresh(session);
-  assert.deepEqual(first, { project: pid, createdOrUpdated: 4, cancelled: 0 });
+  assert.deepEqual(first, { project: pid, createdOrUpdated: 4, removed: 0 });
   let state = snapshot(db, pid);
   let root = state.tasks.find((t) => !t.parent);
   assert.equal(root.title, "修复潮位插值");
@@ -154,7 +154,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 0,
-    cancelled: 0,
+    removed: 0,
   });
   assert.equal(
     snapshot(db, pid).revision,
@@ -162,8 +162,8 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
     "an unchanged refresh is a no-op",
   );
 
-  // DSH replaces the whole list: completed history stays done, unfinished
-  // dropped entries are cancelled, and new items join under the same session.
+  // DSH replaces the whole list. The mirror stays lean: automatic items that
+  // are no longer planned are deleted together with their monitor history.
   events.push(
     plan(8, [
       { content: "确认失败用例", status: "completed" },
@@ -175,7 +175,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 1,
-    cancelled: 0,
+    removed: 0,
   });
   events.push(
     plan(9, [
@@ -187,12 +187,11 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 2,
-    cancelled: 1,
+    removed: 1,
   });
   state = snapshot(db, pid);
   completed = state.tasks.find((t) => t.title === "确认失败用例");
   active = state.tasks.find((t) => t.title === "修复插值");
-  tests = state.tasks.find((t) => t.title === "补回归测试");
   const added = state.tasks.find((t) => t.title === "补充边界值测试");
   assert.equal(completed.state, "active");
   assert.equal(
@@ -203,17 +202,15 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.equal(completed.finished, "");
   assert.equal(active.state, "done");
   assert.match(active.evidence, /todo_write #9/);
-  assert.equal(tests.state, "cancelled");
+  assert.equal(
+    state.tasks.some((t) => t.title === "补回归测试"),
+    false,
+    "an automatic item omitted from the new plan is removed",
+  );
   assert.equal(added.state, "todo");
   root = state.tasks.find((t) => !t.parent);
   assert.equal(root.state, "active");
 
-  events.push(finish(10, "completed"));
-  assert.deepEqual(
-    await sync.refresh(session),
-    { project: pid, createdOrUpdated: 0, cancelled: 0 },
-    "an incomplete plan keeps the parent active",
-  );
   events.push(
     plan(11, [
       { content: "确认失败用例", status: "completed" },
@@ -223,16 +220,24 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   );
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
-    createdOrUpdated: 3,
-    cancelled: 0,
+    createdOrUpdated: 2,
+    removed: 0,
+  });
+  assert.equal(
+    snapshot(db, pid).tasks.find((t) => !t.parent).state,
+    "active",
+    "an open turn waits for turn/end even when its plan is done",
+  );
+  events.push(finish(12, "completed"));
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 1,
+    removed: 0,
   });
   state = snapshot(db, pid);
   root = state.tasks.find((t) => !t.parent);
   assert.equal(root.state, "done");
-  assert.match(
-    root.evidence,
-    /turn\/end #10.*not independent|turn\/end #10.*不是独立验收/,
-  );
+  assert.match(root.evidence, /turn\/end #12.*不是独立验收/);
   assert.equal(root.status, "done");
   assert.equal(root.total, 3);
   assert.equal(root.done, 3);
@@ -243,9 +248,29 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
     "automatic done remains a pending AgentGraph review, not an external acceptance",
   );
   assert.equal(
-    state.tasks.find((t) => t.title === "补回归测试").state,
-    "cancelled",
-    "history is retained",
+    state.tasks.some((t) => t.title === "补回归测试"),
+    false,
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) AS n FROM tasks WHERE p=? AND id=?")
+      .get(pid, tests.id).n,
+    0,
+    "the replaced automatic task row is removed",
+  );
+  assert.equal(
+    db
+      .prepare("SELECT count(*) AS n FROM events WHERE p=? AND task=?")
+      .get(pid, tests.id).n,
+    0,
+    "the removed task's monitor history is removed",
+  );
+  assert.equal(
+    db
+      .prepare(`SELECT count(*) AS n FROM ${syncTable} WHERE p=? AND task=?`)
+      .get(pid, tests.id).n,
+    0,
+    "its ledger row is removed",
   );
 
   // A human edit makes that task user-owned. Later DSH refreshes must not
@@ -264,7 +289,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 1,
-    cancelled: 0,
+    removed: 0,
   });
   events.push(
     plan(13, [
@@ -276,7 +301,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 1,
-    cancelled: 0,
+    removed: 0,
   });
   state = snapshot(db, pid);
   const kept = state.tasks.find((t) => t.id === manual.id);
@@ -313,7 +338,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 2,
-    cancelled: 0,
+    removed: 0,
   });
   paused = snapshot(db, pid).tasks;
   assert.equal(paused.find((t) => !t.parent).state, "active");
@@ -327,7 +352,7 @@ test("live DSH monitor mirrors plan progress and turn state into AgentGraph", as
   db.close();
 });
 
-test("a merged list shrink and completed turn cancel dropped work before completing the root", async () => {
+test("a merged list shrink and completed turn prune dropped work before completing the root", async () => {
   const db = open();
   const sync = new DshSessionSync({
     db,
@@ -352,7 +377,7 @@ test("a merged list shrink and completed turn cancel dropped work before complet
   const pid = identify(workspace).id;
   await sync.refresh(session);
   // The todo/write and turn/end arrive before one coalesced refresh. The old
-  // active child must be cancelled in the same transaction as root completion.
+  // active child must be pruned in the same transaction as root completion.
   events.push(
     plan(4, [{ content: "保留的完成项", status: "completed" }]),
     finish(5, "completed"),
@@ -360,7 +385,7 @@ test("a merged list shrink and completed turn cancel dropped work before complet
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 1,
-    cancelled: 1,
+    removed: 1,
   });
   const state = snapshot(db, pid);
   const root = state.tasks.find((t) => !t.parent);
@@ -370,14 +395,14 @@ test("a merged list shrink and completed turn cancel dropped work before complet
   assert.equal(root.done, 1);
   assert.match(root.evidence, /turn\/end #5/);
   assert.equal(
-    state.tasks.find((t) => t.title === "被新清单删掉的进行项").state,
-    "cancelled",
+    state.tasks.some((t) => t.title === "被新清单删掉的进行项"),
+    false,
   );
-  assert.deepEqual(await sync.refresh(session), {
-    project: pid,
-    createdOrUpdated: 0,
-    cancelled: 0,
-  });
+  assert.equal(
+    await sync.refresh(session),
+    null,
+    "completed history is no longer an active monitored turn",
+  );
   sync.dispose();
   db.close();
 });
@@ -398,7 +423,6 @@ test("a human-reopened child keeps the automatic root valid and blocks completio
       { content: "子项 A", status: "completed" },
       { content: "子项 B", status: "completed" },
     ]),
-    finish(4, "completed"),
   ];
   const session = {
     id,
@@ -407,6 +431,13 @@ test("a human-reopened child keeps the automatic root valid and blocks completio
   };
   const pid = identify(workspace).id;
   await sync.refresh(session);
+  assert.equal(snapshot(db, pid).tasks.find((t) => !t.parent).state, "active");
+  events.push(finish(4, "completed"));
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 1,
+    removed: 0,
+  });
   let state = snapshot(db, pid);
   assert.equal(state.tasks.find((t) => !t.parent).state, "done");
   const childA = state.tasks.find((t) => t.title === "子项 A");
@@ -423,7 +454,7 @@ test("a human-reopened child keeps the automatic root valid and blocks completio
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 1,
-    cancelled: 0,
+    removed: 0,
   });
   assert.equal(snapshot(db, pid).tasks.find((t) => !t.parent).state, "active");
   events.push(finish(6, "completed"));
@@ -431,7 +462,7 @@ test("a human-reopened child keeps the automatic root valid and blocks completio
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 0,
-    cancelled: 0,
+    removed: 0,
   });
   state = snapshot(db, pid);
   assert.equal(state.tasks.find((t) => t.id === childA.id).state, "active");
@@ -461,21 +492,23 @@ test("a human-reopened child keeps the automatic root valid and blocks completio
     snapshot(db, pid).tasks.find((t) => t.id === childA.id).version,
     reopenedVersion + 1,
   );
-  events.push(title(7, "人工复核后重新同步"));
+  events.push(start(7));
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 0,
+    removed: 0,
+  });
+  events.push(finish(8, "completed"));
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 1,
-    cancelled: 0,
+    removed: 0,
   });
   state = snapshot(db, pid);
   const root = state.tasks.find((t) => !t.parent);
-  assert.equal(
-    root.title,
-    "人工复核后重新同步",
-    "the managed root still follows its DSH title",
-  );
   assert.equal(root.state, "done");
   assert.equal(root.status, "done");
+  assert.match(root.evidence, /turn\/end #8/);
   assert.equal(root.total, 2);
   assert.equal(root.done, 2);
   sync.dispose();
@@ -632,7 +665,7 @@ test("task updates and synchronization bookkeeping commit or roll back together"
   assert.deepEqual(await sync.refresh(session), {
     project: pid,
     createdOrUpdated: 2,
-    cancelled: 0,
+    removed: 0,
   });
   assert.equal(snapshot(db, pid).tasks.length, 2);
   assert.equal(
@@ -640,6 +673,165 @@ test("task updates and synchronization bookkeeping commit or roll back together"
       .n,
     2,
   );
+  sync.dispose();
+  db.close();
+});
+
+test("completed or interrupted turns pause once, then an idle session is ignored until a new turn starts", async () => {
+  const db = open();
+  const sync = new DshSessionSync({
+    db,
+    clock: () => at(45),
+    retryDelays: [1],
+  });
+  const workspace = mkdtempSync(join(temp, "turn-scope-"));
+  const id = "session-turn-scope";
+  const events = [
+    start(1),
+    title(2, "只跟正在处理的工作"),
+    plan(3, [{ content: "仍需继续的步骤", status: "in_progress" }]),
+    finish(4, "completed"),
+  ];
+  let current = [...events];
+  const session = {
+    id,
+    header: { ...header, cwd: workspace },
+    readEvents: async () => [...current],
+  };
+  const pid = identify(workspace).id;
+  // First load is already terminal: a loaded historical session is not mirrored.
+  assert.equal(await sync.refresh(session), null);
+  assert.throws(
+    () => snapshot(db, pid),
+    /项目不存在/,
+    "merely loaded history creates no project or tasks",
+  );
+
+  current = events.slice(0, 3);
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 2,
+    removed: 0,
+  });
+  assert.equal(snapshot(db, pid).tasks.find((t) => !t.parent).state, "active");
+  current.push(finish(4, "completed"));
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 1,
+    removed: 0,
+  });
+  let state = snapshot(db, pid);
+  assert.equal(
+    state.tasks.find((t) => !t.parent).state,
+    "paused",
+    "an unfinished plan at turn completion does not stay active",
+  );
+  assert.equal(state.tasks.find((t) => !t.parent).status, "paused");
+  assert.equal(
+    state.tasks.find((t) => t.title === "仍需继续的步骤").state,
+    "active",
+    "the unfinished child keeps its DSH-reported state",
+  );
+  assert.equal(
+    await sync.refresh(session),
+    null,
+    "idle refreshes stop once the turn is finalized",
+  );
+  // A new user turn reopens the same root; it is not a new project or duplicate.
+  current.push(start(5));
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 1,
+    removed: 0,
+  });
+  assert.equal(snapshot(db, pid).tasks.find((t) => !t.parent).state, "active");
+  current.push(finish(6, "aborted"));
+  assert.deepEqual(await sync.refresh(session), {
+    project: pid,
+    createdOrUpdated: 1,
+    removed: 0,
+  });
+  assert.equal(snapshot(db, pid).tasks.find((t) => !t.parent).state, "paused");
+  sync.dispose();
+  db.close();
+});
+
+test("legacy broad mirrors are pruned once while active sessions keep only their current plan", async () => {
+  const db = open();
+  const sync = new DshSessionSync({
+    db,
+    clock: () => at(50),
+    retryDelays: [1],
+  });
+  const idleWorkspace = mkdtempSync(join(temp, "legacy-idle-"));
+  const activeWorkspace = mkdtempSync(join(temp, "legacy-active-"));
+  const idleId = "session-legacy-idle";
+  const activeId = "session-legacy-active";
+  const stale = [
+    start(1),
+    title(2, "旧版全量镜像"),
+    plan(3, [{ content: "旧版已完成条目", status: "completed" }]),
+    finish(4, "completed"),
+  ];
+  const idleHeader = { ...header, cwd: idleWorkspace };
+  const idlePid = identify(idleWorkspace).id;
+  // Seed the shape produced by the earlier broad release, then mark its rows legacy.
+  sync.apply(idleId, idleHeader, foldSession(stale, "旧版全量镜像"));
+  db.prepare(`UPDATE ${syncTable} SET scope='legacy' WHERE session=?`).run(
+    idleId,
+  );
+  const oldTasks = snapshot(db, idlePid).tasks;
+  assert.equal(oldTasks.length, 2);
+  db.prepare("UPDATE projects SET revision=revision+1 WHERE id=?").run(idlePid);
+
+  const activeHeader = { ...header, cwd: activeWorkspace };
+  const activeEvents = [
+    start(1),
+    title(2, "当前活跃会话"),
+    plan(3, [{ content: "当前计划项", status: "in_progress" }]),
+  ];
+  const activeSession = {
+    id: activeId,
+    header: activeHeader,
+    readEvents: async () => [...activeEvents],
+  };
+  const activePid = identify(activeWorkspace).id;
+  await sync.scan([
+    { id: idleId, header: idleHeader, readEvents: async () => [...stale] },
+    activeSession,
+  ]);
+  assert.equal(
+    snapshot(db, idlePid).tasks.length,
+    0,
+    "unloaded-scope historical mirror is removed",
+  );
+  assert.equal(
+    db
+      .prepare(`SELECT count(*) AS n FROM ${syncTable} WHERE session=?`)
+      .get(idleId).n,
+    0,
+    "legacy ledger rows are removed",
+  );
+  assert.equal(
+    db.prepare("SELECT count(*) AS n FROM events WHERE p=?").get(idlePid).n,
+    0,
+    "legacy monitor history is removed",
+  );
+  const activeState = snapshot(db, activePid);
+  assert.equal(
+    activeState.tasks.length,
+    2,
+    "the running session keeps its root and current plan",
+  );
+  assert.equal(
+    db
+      .prepare(
+        `SELECT count(*) AS n FROM ${syncTable} WHERE session=? AND scope='active'`,
+      )
+      .get(activeId).n,
+    2,
+  );
+
   sync.dispose();
   db.close();
 });
